@@ -10,6 +10,7 @@ import time
 from typing import Callable
 
 from .config import DEFAULT_FALLBACK_MODELS, gemini_models
+from .types import Line
 from .utils import PipelineError
 
 BATCH_SIZE = 50
@@ -24,6 +25,7 @@ Translate the English dialogue of a TV comedy episode into natural, spoken Brazi
 Rules:
 - Keep the humor, sarcasm, slang and tone; keep character names and proper nouns.
 - Each line will be spoken in the same time slot as the original, so be concise: avoid unnecessary expansions.
+- Some lines carry a speaker hint like [female] or [male] after the id; use it for Portuguese gender agreement (adjectives, participles).
 - Translate EVERY numbered line exactly once. Never merge, split, omit, reorder, explain or censor lines.
 - Use the context lines only as reference; do NOT include them in the output.
 Return ONLY valid JSON in this exact shape: {"lines":[{"id": <int>, "text": "<translation>"}]}"""
@@ -216,7 +218,11 @@ def _parse_translations(data: dict) -> dict[int, str]:
 def _gemini_translate_batch(gemini: GeminiClient, batch: list[dict],
                             context_before: str, context_after: str,
                             log: Callable[[str], None]) -> dict[int, str]:
-    lines_txt = "\n".join(f"[{ln['index']}] {ln['text']}" for ln in batch)
+    def hint(ln: dict) -> str:
+        gender = ln.get("gender")
+        return f" [{gender}]" if gender in ("female", "male") else ""
+
+    lines_txt = "\n".join(f"[{ln['index']}]{hint(ln)} {ln['text']}" for ln in batch)
     prompt = (
         f"{SYSTEM_RULES}\n\n"
         f"CONTEXT BEFORE (reference only):\n{context_before}\n\n"
@@ -281,7 +287,7 @@ def _google_translate_lines(lines: list[dict], source: str, target: str,
     return done
 
 
-def translate_lines(lines: list[dict], *, gemini_key: str = "", model: str = "",
+def translate_lines(lines: list[Line], *, gemini_key: str = "", model: str = "",
                     gemini_enabled: bool = True, source: str = "en",
                     progress_cb: Callable[[], None] | None = None,
                     allow_untranslated: bool = False,
@@ -398,7 +404,7 @@ def translate_lines(lines: list[dict], *, gemini_key: str = "", model: str = "",
                 "traduzido) ou use --allow-untranslated.")
 
 
-def condense_lines(lines: list[dict], gemini: GeminiClient,
+def condense_lines(lines: list[Line], gemini: GeminiClient,
                    log: Callable[[str], None] = print) -> int:
     """Encurta com Gemini falas que nao couberam no tempo.
 

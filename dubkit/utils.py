@@ -83,6 +83,27 @@ def run_checked(cmd: Iterable[str], *, cwd: str | Path | None = None,
     return proc.stdout or ""
 
 
+def decode_pcm(path: str | Path, *, sr: int, channels: int, tempo: float | None = None,
+               timeout: float = 120) -> bytes:
+    """Decodifica qualquer audio para float32 PCM (little-endian) via ffmpeg."""
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vn"]
+    if tempo and abs(tempo - 1.0) > 0.002:
+        speed = max(0.5, min(2.0, float(tempo)))
+        cmd += ["-af", f"rubberband=tempo={speed:.4f}"]
+    cmd += ["-f", "f32le", "-ac", str(channels), "-ar", str(sr), "-"]
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=clean_env(), timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise PipelineError(f"ffmpeg excedeu {timeout:.0f}s decodificando {path}") from exc
+    except FileNotFoundError as exc:
+        raise PipelineError("ffmpeg nao encontrado no PATH") from exc
+    if proc.returncode != 0:
+        raise PipelineError(f"ffmpeg falhou decodificando {path}: "
+                            f"{proc.stderr.decode('utf-8', 'replace')[-400:]}")
+    return proc.stdout
+
+
 def env_float(name: str, default: float) -> float:
     try:
         raw = os.environ.get(name)

@@ -6,7 +6,6 @@ import asyncio
 import hashlib
 import math
 import random
-import subprocess
 import time
 import wave
 from pathlib import Path
@@ -15,7 +14,8 @@ from typing import Callable
 import numpy as np
 
 from .config import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH
-from .utils import PipelineError, clean_env, env_float, log as _log, run_checked
+from .types import Line
+from .utils import PipelineError, decode_pcm, env_float, log as _log, run_checked
 
 MAX_RATE = 50           # teto do rate nativo do edge-tts para falas que estouram
 MAX_RUBBERBAND = 1.35   # aceleracao maxima via rubberband (falas longas)
@@ -107,19 +107,7 @@ def _run_jobs_sync(jobs: list[dict], concurrency: int, log: Callable[[str], None
 
 def decode_clip(path: str | Path, tempo: float = 1.0) -> np.ndarray:
     """Decodifica mp3 para float32 estereo 48k, opcionalmente com rubberband."""
-    cmd = ["ffmpeg", "-v", "error", "-i", str(path)]
-    if tempo and abs(tempo - 1.0) > 0.002:
-        tempo = max(0.5, min(2.0, float(tempo)))
-        cmd += ["-af", f"rubberband=tempo={tempo:.4f}"]
-    cmd += ["-f", "f32le", "-ac", "2", "-ar", str(SAMPLE_RATE), "-"]
-    try:
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              env=clean_env(), timeout=120)
-    except subprocess.TimeoutExpired as exc:
-        raise PipelineError(f"ffmpeg excedeu 120s decodificando {path}") from exc
-    if proc.returncode != 0:
-        raise PipelineError(f"ffmpeg falhou decodificando {path}: {proc.stderr.decode('utf-8', 'replace')[-400:]}")
-    data = proc.stdout
+    data = decode_pcm(path, sr=SAMPLE_RATE, channels=2, tempo=tempo, timeout=120)
     if len(data) < 8:
         return np.zeros((0, 2), dtype=np.float32)
     arr = np.frombuffer(data, dtype="<f4").reshape(-1, 2).astype(np.float32, copy=True)
@@ -153,7 +141,7 @@ def _window_for(line: dict, next_start: float | None, total_duration: float,
     return max(0.25, float(end_limit) - float(line["start"]) - guard)
 
 
-def synthesize_timed(lines: list[dict], total_duration: float, *,
+def synthesize_timed(lines: list[Line], total_duration: float, *,
                      voice: str = "pt-BR-AntonioNeural", base_rate: int = 5,
                      tts_dir: Path, concurrency: int = 4, force: bool = False,
                      condense_cb: Callable[[list[dict]], int] | None = None,
@@ -275,7 +263,7 @@ def synthesize_timed(lines: list[dict], total_duration: float, *,
         f"(dur {worst['tts_dur']:.2f}s / janela {worst['tts_window']:.2f}s)")
 
 
-def render_voice_track(lines: list[dict], total_duration: float, out_wav: Path,
+def render_voice_track(lines: list[Line], total_duration: float, out_wav: Path,
                        log: Callable[[str], None] = _log) -> dict:
     """Monta um WAV 48k estereo com as falas dubladas ancoradas no tempo original."""
     sr = SAMPLE_RATE

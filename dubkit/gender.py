@@ -8,14 +8,14 @@ Voices with F0 < 165 Hz tend to be classified as male regardless of threshold.
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 from typing import Callable
 
 import numpy as np
 
 from .config import DEFAULT_GENDER_THRESHOLD
-from .utils import PipelineError, clean_env, log as _log
+from .types import Line
+from .utils import PipelineError, decode_pcm, log as _log
 
 try:
     import parselmouth
@@ -34,21 +34,10 @@ MIN_VOICED_FRAMES = 8
 
 def decode_mono(path: str | Path, sr: int = SR) -> np.ndarray:
     """Decodifica qualquer audio para float32 mono em `sr` via ffmpeg."""
-    cmd = [
-        "ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1",
-        "-ar", str(sr), "-f", "f32le", "-",
-    ]
-    try:
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              env=clean_env(), timeout=300)
-    except subprocess.TimeoutExpired as exc:
-        raise PipelineError(f"ffmpeg excedeu 300s decodificando {path}") from exc
-    if proc.returncode != 0:
-        raise PipelineError(f"ffmpeg falhou decodificando {path}: "
-                            f"{proc.stderr.decode('utf-8', 'replace')[-400:]}")
-    if len(proc.stdout) < 4:
+    data = decode_pcm(path, sr=sr, channels=1, timeout=300)
+    if len(data) < 4:
         return np.zeros(0, dtype=np.float32)
-    return np.frombuffer(proc.stdout, dtype="<f4").astype(np.float32, copy=True)
+    return np.frombuffer(data, dtype="<f4").astype(np.float32, copy=True)
 
 
 def _estimate_f0_praat(samples: np.ndarray, sr: int) -> tuple[float | None, int]:
@@ -137,7 +126,7 @@ def _estimate_f0_yin(samples: np.ndarray, sr: int = SR) -> tuple[float | None, i
     return float(np.median(f0s)), len(f0s)
 
 
-def detect_genders(lines: list[dict], vocals_wav: str | Path, *,
+def detect_genders(lines: list[Line], vocals_wav: str | Path, *,
                    threshold: float = DEFAULT_GENDER_THRESHOLD,
                    log: Callable[[str], None] = _log) -> dict:
     """Mede F0 de cada fala no stem vocal e grava line['gender']/['f0_median']."""

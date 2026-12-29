@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
+from .types import Line
 from .utils import PipelineError
 
 SENT_END = re.compile(r"[.!?…]+[\"')\]]*$")
@@ -29,7 +30,7 @@ def _join_words(words: list[dict]) -> str:
     return FIX_SPACE.sub(r"\1", re.sub(r"\s+", " ", text)).strip()
 
 
-def _make_line(words: list[dict], index: int) -> dict:
+def _make_line(words: list[dict], index: int) -> Line:
     start = max(0.0, float(words[0]["s"]))
     end = max(start + 0.05, float(words[-1]["e"]))
     return {
@@ -42,7 +43,7 @@ def _make_line(words: list[dict], index: int) -> dict:
 
 
 def build_lines(words: list[dict], max_dur: float = 9.0,
-                max_words: int = 26, pause: float = 0.85) -> list[dict]:
+                max_words: int = 26, pause: float = 0.85) -> list[Line]:
     """Agrupa palavras com timestamps em frases curtas para dublagem."""
     clean = []
     for w in sorted(words, key=lambda x: (x["s"], x["e"])):
@@ -130,7 +131,7 @@ def _resolve_options(model_name: str, requested: str) -> list[tuple[str, str]]:
 
 def transcribe(audio_path: str, model_name: str = "large-v3-turbo",
                language: str | None = "en", device: str = "auto",
-               log: Callable[[str], None] = print) -> list[dict]:
+               log: Callable[[str], None] = print) -> list[Line]:
     """Transcreve o audio e devolve linhas {index,start,end,text,translated}."""
     try:
         from faster_whisper import WhisperModel

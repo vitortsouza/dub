@@ -2,6 +2,7 @@
 
 ## [Nao lancado]
 
+- Qualidade e manutencao: esquema `Line` (`dubkit/types.py`) tipado nos modulos; decodificacao ffmpeg unificada em `utils.decode_pcm` (usada por `gender` e `tts`); mixagem ancora a duracao final na do video (`apad`+`atrim`); no modo `--voice-mode gender` a deteccao de pitch roda antes da traducao e o Gemini recebe dica `[female]`/`[male]` para concordancia de genero.
 - Lote e manutencao do cache: `--batch arquivo.txt` processa varios videos em sequencia (retomando pelo cache e seguindo apos falha, com resumo final); `--clean VIDEO` remove as pastas de trabalho daquele video; `--prune DIAS` remove caches sem uso ha mais de N dias (respeitando locks ativos).
 - Observabilidade e planejamento: `--dry-run` mostra formato, estrategia de conversao, duracao, saida e configuracao sem processar; traducao e TTS mostram porcentagem/ETA e tempo decorrido; `result.json` e gravado na pasta de trabalho (status, tempos, falas, cortes, argumentos; tambem em falha/cancelamento); `--doctor` retorna codigo != 0 e lista problemas quando falta algo critico.
 - Ambiente e seguranca: dependencias divididas em nucleo (`requirements.txt` + `requirements.lock`) e GPU NVIDIA (`requirements-gpu.txt` + `requirements-gpu.lock`, ambos gerados com `uv pip compile`); `setup.sh` valida Python 3.10+, ffmpeg/ffprobe/`rubberband`/`libx264`, espaco em disco, instala GPU so quando `nvidia-smi` existe e aplica `chmod 600` no `.env`; `clean_env` remove chaves `GEMINI_*`/`GOOGLE_API_KEY` dos subprocessos.

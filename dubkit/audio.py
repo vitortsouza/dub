@@ -14,6 +14,7 @@ from typing import Callable
 import numpy as np
 
 from .config import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH
+from .types import Line
 from .utils import (PipelineError, env_float, ffprobe_duration, file_fingerprint,
                     load_json, log as _log, remove_quietly, run_cmd, run_checked,
                     save_json)
@@ -100,7 +101,7 @@ def separate_background(orig_audio: str | Path, work_dir: Path,
     return None
 
 
-def _speech_intervals(lines: list[dict], total_dur: float, min_gap: float) -> list[tuple[float, float]]:
+def _speech_intervals(lines: list[Line], total_dur: float, min_gap: float) -> list[tuple[float, float]]:
     """Intervalos de fala dublada (usa a duracao real do clipe, limitada pela proxima fala)."""
     ordered = sorted((ln for ln in lines if float(ln.get("start", 0)) < total_dur),
                      key=lambda l: float(l["start"]))
@@ -122,7 +123,7 @@ def _speech_intervals(lines: list[dict], total_dur: float, min_gap: float) -> li
     return [(a, b) for a, b in raw]
 
 
-def _build_gain_envelope(lines: list[dict], total_dur: float, *, low: float, high: float,
+def _build_gain_envelope(lines: list[Line], total_dur: float, *, low: float, high: float,
                          attack_ms: float, release_ms: float, min_gap_ms: float,
                          ctrl_hz: float = 100.0) -> tuple[np.ndarray, np.ndarray]:
     """Curva de ganho (baixo durante fala, alto nas pausas) com ataque/release suaves."""
@@ -150,7 +151,7 @@ def _build_gain_envelope(lines: list[dict], total_dur: float, *, low: float, hig
     return times, gains
 
 
-def _apply_gain_envelope(bg_wav: str | Path, out_wav: Path, lines: list[dict], *,
+def _apply_gain_envelope(bg_wav: str | Path, out_wav: Path, lines: list[Line], *,
                          low: float, high: float, attack_ms: float, release_ms: float,
                          min_gap_ms: float = 280.0) -> Path:
     """Aplica a curva de ganho ao WAV de fundo, em blocos (economia de RAM)."""
@@ -183,9 +184,9 @@ def _apply_gain_envelope(bg_wav: str | Path, out_wav: Path, lines: list[dict], *
 
 def mix_tracks(voice_wav: str | Path, bg_wav: str | Path | None, out_wav: str | Path,
                *, bg_volume: float = 0.55, duck: bool = True,
-               lines: list[dict] | None = None, gap_volume: float | None = None,
+               lines: list[Line] | None = None, gap_volume: float | None = None,
                attack_ms: float = 150.0, release_ms: float = 350.0,
-               min_gap_ms: float = 280.0,
+               min_gap_ms: float = 280.0, total_duration: float | None = None,
                log: Callable[[str], None] = _log) -> Path:
     """Mistura a voz dublada com o fundo.
 
@@ -195,6 +196,10 @@ def mix_tracks(voice_wav: str | Path, bg_wav: str | Path | None, out_wav: str | 
     """
     out = Path(out_wav)
     log("Mixando voz dublada + fundo...")
+    # Ancora a duracao final na do video para evitar drift do loudnorm/amix.
+    anchor = ""
+    if total_duration and total_duration > 0:
+        anchor = f",apad=whole_dur={total_duration:.3f},atrim=end={total_duration:.3f}"
     if bg_wav:
         bg_input = Path(bg_wav)
         if lines is not None and gap_volume is not None:
@@ -206,7 +211,7 @@ def mix_tracks(voice_wav: str | Path, bg_wav: str | Path | None, out_wav: str | 
             )
             fc = (
                 "[0:a][1:a]amix=inputs=2:normalize=0:duration=longest,"
-                "loudnorm=I=-16:TP=-1.5:LRA=11[a]"
+                f"loudnorm=I=-16:TP=-1.5:LRA=11{anchor}[a]"
             )
         elif duck:
             fc = (
@@ -214,13 +219,13 @@ def mix_tracks(voice_wav: str | Path, bg_wav: str | Path | None, out_wav: str | 
                 "[0:a]asplit=2[voice][sc];"
                 "[bg][sc]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=400:makeup=1[bgd];"
                 "[voice][bgd]amix=inputs=2:normalize=0:duration=longest,"
-                "loudnorm=I=-16:TP=-1.5:LRA=11[a]"
+                f"loudnorm=I=-16:TP=-1.5:LRA=11{anchor}[a]"
             )
         else:
             fc = (
                 f"[1:a]volume={bg_volume:.3f}[bg];"
                 "[0:a][bg]amix=inputs=2:normalize=0:duration=longest,"
-                "loudnorm=I=-16:TP=-1.5:LRA=11[a]"
+                f"loudnorm=I=-16:TP=-1.5:LRA=11{anchor}[a]"
             )
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(voice_wav), "-i", str(bg_input),
                "-filter_complex", fc, "-map", "[a]", "-ar", str(SAMPLE_RATE),
@@ -233,7 +238,7 @@ def mix_tracks(voice_wav: str | Path, bg_wav: str | Path | None, out_wav: str | 
                 pass
     else:
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(voice_wav),
-               "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", str(SAMPLE_RATE),
+               "-af", f"loudnorm=I=-16:TP=-1.5:LRA=11{anchor}", "-ar", str(SAMPLE_RATE),
                "-c:a", "pcm_s16le", str(out)]
         run_checked(cmd, what="mixagem de audio", timeout=3600)
     return out
@@ -247,7 +252,7 @@ def _srt_time(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def write_srt(lines: list[dict], out_srt: str | Path) -> Path:
+def write_srt(lines: list[Line], out_srt: str | Path) -> Path:
     out = Path(out_srt)
     chunks = []
     number = 0

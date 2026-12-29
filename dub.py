@@ -414,27 +414,8 @@ def _run_pipeline(args) -> int:
             lines = kept
             save_json(lines_path, lines)
 
-    # 4) Traducao
-    if args.force_translate:
-        for ln in lines:
-            ln["translated"] = ""
-            ln.pop("text_fit", None)
-            ln.pop("translation_source", None)
-    if srt_lang == "pt":
-        for ln in lines:
-            ln["translated"] = ln.get("text") or ""
-            ln["translation_source"] = "srt"
-        log("Traducao: SRT em pt-BR; usando o texto da legenda sem traduzir.")
-    else:
-        translate.translate_lines(
-            lines, gemini_key=gemini_key, model=g_model, gemini_enabled=use_gemini,
-            source="en" if (args.language == "auto" or srt_input) else args.language,
-            progress_cb=lambda: save_json(lines_path, lines), log=log,
-            allow_untranslated=args.allow_untranslated,
-        )
-    save_json(lines_path, lines)
-
-    # 4b) Voz por genero (pitch no stem vocal do Demucs) ou voz unica
+    # 3b) Voz por genero (pitch no stem vocal do Demucs) ou voz unica.
+    # Roda antes da traducao para o Gemini receber a dica de genero do falante.
     bg_prepared = None
     if args.voice_mode == "gender":
         if args.no_demucs:
@@ -462,6 +443,26 @@ def _run_pipeline(args) -> int:
             ln["voice"] = args.voice or DEFAULT_VOICE
             ln.pop("gender", None)
             ln.pop("f0_median", None)
+
+    # 4) Traducao
+    if args.force_translate:
+        for ln in lines:
+            ln["translated"] = ""
+            ln.pop("text_fit", None)
+            ln.pop("translation_source", None)
+    if srt_lang == "pt":
+        for ln in lines:
+            ln["translated"] = ln.get("text") or ""
+            ln["translation_source"] = "srt"
+        log("Traducao: SRT em pt-BR; usando o texto da legenda sem traduzir.")
+    else:
+        translate.translate_lines(
+            lines, gemini_key=gemini_key, model=g_model, gemini_enabled=use_gemini,
+            source="en" if (args.language == "auto" or srt_input) else args.language,
+            progress_cb=lambda: save_json(lines_path, lines), log=log,
+            allow_untranslated=args.allow_untranslated,
+        )
+    save_json(lines_path, lines)
 
     # 5) TTS com ajuste de duracao
     condense_cb = None
@@ -501,7 +502,8 @@ def _run_pipeline(args) -> int:
     mix_wav = audio.mix_tracks(
         voice_wav, bg_wav, work_dir / "final_mix.wav",
         bg_volume=orig_volume, duck=True, lines=lines, gap_volume=args.orig_gap_volume,
-        attack_ms=args.orig_attack_ms, release_ms=args.orig_release_ms, log=log,
+        attack_ms=args.orig_attack_ms, release_ms=args.orig_release_ms,
+        total_duration=total, log=log,
     )
 
     # 7) Legendas + mux
