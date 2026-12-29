@@ -53,7 +53,7 @@ cd /mnt/c/Scripts/dub
 
 # teste com ajuste de fundo (default: 50% durante fala, 100% nas pausas)
 .venv/bin/python dub.py "C:\Users\vitor\Downloads\VIDEO.mp4" --clip 0-60 \
-  --orig-volume 0.50 --orig-gap-volume 1.0
+  --orig-volume 1.00 --orig-gap-volume 1.0
 
 # MKV/WebM/AVI/TS: a conversao (remux ou transcode para MP4/H.264) e automatica
 .venv/bin/python dub.py "C:\Users\vitor\Downloads\EPISODIO.mkv" --clip 0-60 \
@@ -101,7 +101,7 @@ onde parou; `--force-*` refaz a etapa. Nao apague o cache sem necessidade.
   muitas femininas classificadas como masculinas.
 - `--voice`, `--female-voice`: vozes edge-tts (so existem essas duas em pt-BR).
 - `--orig-volume` e `--orig-gap-volume`: volume do fundo durante a dublagem
-  (default 0.50) e nas pausas (default 1.0); `--orig-attack-ms` (150) e
+  (default 1.00) e nas pausas (default 1.0); `--orig-attack-ms` (150) e
   `--orig-release-ms` (350) controlam a suavidade. `--bg-volume` e alias antigo
   de `--orig-volume`. O fundo padrao (`bed`) e a trilha sem voz do Demucs;
   com `--no-demucs` (ou falha do Demucs) usa o audio original completo.

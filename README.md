@@ -92,7 +92,7 @@ varios modelos, defina `GEMINI_MODELS=modelo1,modelo2,...` no `.env`: o
 .venv/bin/python dub.py --prune 14   # apaga work/ sem uso ha mais de 14 dias
 
 # mesmo teste com fundo em 50% durante a dublagem e 100% nas pausas (default; ajuste livre)
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" --clip 0-60 --orig-volume 0.5 --orig-gap-volume 1.0
+.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" --clip 0-60 --orig-volume 1.0 --orig-gap-volume 1.0
 
 # saida explicita
 .venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" -o "C:\Users\vitor\Downloads\IASiP.S17E03.pt-BR.mp4"
@@ -162,7 +162,7 @@ Aceita caminhos do Windows (`C:\...`) ou do WSL (`/mnt/c/...`).
 4. **Trilha e mixagem** — `Demucs` (`htdemucs --two-stems vocals`) remove a voz
    original e mantem musica/risadas (modo `bed`, padrao). Um envelope explicito
    gerado pelos tempos reais das falas dubladas mantem o fundo em
-   `--orig-volume` (default 0.50) durante a dublagem e sobe para
+   `--orig-volume` (default 1.00) durante a dublagem e sobe para
    `--orig-gap-volume` (default 1.0) nas pausas, com ataque/release (default
    150/350 ms) e pausas < 280 ms fundidas para nao bombear. Sem Demucs (ou se
    ele falhar), o audio original completo vira o fundo com o mesmo envelope.
@@ -205,7 +205,7 @@ original.
 | `--allow-untranslated` | Permite sintetizar o texto original nas falas que ficarem sem traducao (default: aborta com erro). |
 | `--no-demucs` | Nao separa trilha; usa o audio original completo como fundo (com o envelope). |
 | `--demucs-device auto\|cuda\|cpu` | Device do Demucs. |
-| `--orig-volume V` | Volume do fundo durante a dublagem (default 0.50). |
+| `--orig-volume V` | Volume do fundo durante a dublagem (default 1.00). |
 | `--orig-gap-volume V` | Volume do fundo nas pausas (default 1.0). |
 | `--orig-attack-ms` / `--orig-release-ms` | Tempo de descida/subida do fundo (default 150/350 ms). |
 | `--bg-volume` | Alias antigo de `--orig-volume` (se ambos forem passados, `--orig-volume` vence). |
@@ -254,7 +254,7 @@ default) e `pt-BR-FranciscaNeural` (feminina). Confirme com `--list-voices`.
   `LD_LIBRARY_PATH`; `utils.clean_env()` remove isso dos subprocessos
   (ffmpeg/ffprobe/demucs) — sem isso cada `ffmpeg` levava ~5 s para iniciar.
 - **Risadas ou fundo baixo demais**: ajuste `--orig-volume` (durante a fala,
-  default 0.50) e `--orig-gap-volume` (pausas, default 1.0); ex.:
+  default 1.00) e --orig-gap-volume. (pausas, default 1.0); ex.:
   `--orig-volume 0.35 --orig-gap-volume 0.9`.
   O Demucs pode levar parte das risadas para o stem de voz; compare com
   `--no-demucs` (fundo = audio original completo, voz em ingles audivel).
