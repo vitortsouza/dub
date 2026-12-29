@@ -131,6 +131,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--embed-subs", action="store_true", help="Embute a legenda como faixa no MP4.")
     p.add_argument("--dry-run", action="store_true",
                    help="Mostra o plano (formato, conversao, duracao, saida) sem processar.")
+    p.add_argument("--batch", help="Arquivo texto com um video por linha (vazias e # ignoradas).")
+    p.add_argument("--clean", action="store_true",
+                   help="Remove as pastas de trabalho em cache do video informado.")
+    p.add_argument("--prune", type=int, metavar="DIAS",
+                   help="Remove pastas de cache de trabalho sem uso ha mais de DIAS dias.")
     p.add_argument("--doctor", action="store_true", help="Checa dependencias, GPU, chave e servicos.")
     p.add_argument("--list-voices", action="store_true", help="Lista vozes pt-BR do edge-tts.")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -532,6 +537,124 @@ def _handle_shutdown(signum, frame):
     raise KeyboardInterrupt
 
 
+def _work_root():
+    from dubkit.config import ROOT
+    return ROOT / "work"
+
+
+def _clean(video_arg: str) -> int:
+    import shutil
+
+    from dubkit.utils import PipelineError, is_locked, normalize_path, work_slug
+
+    root = _work_root()
+    if not root.exists():
+        print("Nada em cache (pasta work ausente).")
+        return 0
+    try:
+        base = work_slug(normalize_path(video_arg))
+    except OSError as exc:
+        raise PipelineError(f"nao consegui resolver o caminho: {exc}") from exc
+    targets = [d for d in root.iterdir()
+               if d.is_dir() and not d.is_symlink()
+               and (d.name == base or d.name.startswith(base + "_"))]
+    if not targets:
+        print(f"Nada em cache para {video_arg}.")
+        return 0
+    removed = skipped = 0
+    for folder in targets:
+        if is_locked(folder):
+            print(f"Pulando {folder.name}: execucao em andamento.")
+            skipped += 1
+            continue
+        shutil.rmtree(folder, ignore_errors=False)
+        removed += 1
+        print(f"Removido: {folder.name}")
+    print(f"Cache limpo: {removed} pasta(s) removida(s)" + (f", {skipped} em uso" if skipped else "."))
+    return 0
+
+
+def _prune(days: int) -> int:
+    import shutil
+
+    from dubkit.utils import is_locked
+
+    if days < 0:
+        print("ERRO: --prune espera um numero de dias >= 0.", file=sys.stderr)
+        return 1
+    root = _work_root()
+    if not root.exists():
+        print("Nada para podar (pasta work ausente).")
+        return 0
+    cutoff = time.time() - days * 86400
+    removed = kept = 0
+    for item in root.iterdir():
+        if item.is_symlink():
+            continue
+        if item.is_dir():
+            if is_locked(item):
+                kept += 1
+                continue
+            stamps = [item.stat().st_mtime]
+            for name in ("run.log", "lines.json", "result.json"):
+                f = item / name
+                if f.exists():
+                    stamps.append(f.stat().st_mtime)
+            if max(stamps) < cutoff:
+                shutil.rmtree(item)
+                removed += 1
+            else:
+                kept += 1
+        elif item.is_file() and item.name.startswith(".srt_sync_") and item.stat().st_mtime < cutoff:
+            item.unlink()
+            removed += 1
+    print(f"Poda concluida: {removed} item(ns) removido(s), {kept} pasta(s) mantida(s).")
+    return 0
+
+
+def _run_batch(args) -> int:
+    import copy
+
+    from dubkit.utils import PipelineError, normalize_path
+
+    batch_file = normalize_path(args.batch).resolve()
+    if not batch_file.exists():
+        print(f"ERRO: arquivo de lote nao encontrado: {batch_file}", file=sys.stderr)
+        return 1
+    entries = []
+    for raw in batch_file.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip().strip('"').strip("'")
+        if line and not line.startswith("#"):
+            entries.append(line)
+    if not entries:
+        print(f"ERRO: nenhum video listado em {batch_file}", file=sys.stderr)
+        return 1
+    ok = 0
+    failures: list[str] = []
+    for idx, entry in enumerate(entries, 1):
+        print(f"\n=== Lote {idx}/{len(entries)}: {entry} ===", flush=True)
+        sub = copy.copy(args)
+        sub.video = entry
+        global _ACTIVE_LOGFILE
+        _ACTIVE_LOGFILE = None
+        try:
+            rc = _run_pipeline(sub)
+        except PipelineError as exc:
+            rc = 1
+            print(f"ERRO: {exc}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 - continua os proximos videos do lote
+            rc = 2
+            print(f"ERRO inesperado: {exc}", file=sys.stderr)
+        if rc == 0:
+            ok += 1
+        else:
+            failures.append(entry)
+    print(f"\n=== Lote concluido: {ok}/{len(entries)} ok, {len(failures)} com falha ===")
+    for entry in failures:
+        print(f"  FALHOU: {entry}")
+    return 0 if not failures else 1
+
+
 def _record_failure(status: str, message: str) -> None:
     if _ACTIVE_LOGFILE is None:
         return
@@ -571,6 +694,14 @@ def main(argv: list[str] | None = None) -> int:
         except PipelineError as exc:
             print(f"ERRO: {exc}", file=sys.stderr)
             return 1
+    if args.prune is not None:
+        return _prune(args.prune)
+    if args.clean:
+        if not args.video:
+            build_parser().error("--clean precisa do video de entrada")
+        return _clean(args.video)
+    if args.batch:
+        return _run_batch(args)
     if not args.video:
         build_parser().error("informe o video de entrada (ou use --doctor / --list-voices)")
 

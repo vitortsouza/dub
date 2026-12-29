@@ -219,6 +219,16 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
+def is_locked(work_dir: Path) -> bool:
+    """True se a pasta de trabalho tem lock de um processo vivo."""
+    data = load_json(work_dir / ".lock") or {}
+    try:
+        pid = int(data.get("pid"))
+    except (TypeError, ValueError):
+        return False
+    return pid != os.getpid() and _pid_alive(pid)
+
+
 def acquire_lock(work_dir: Path) -> Path:
     """Lock por pasta de trabalho; remove locks de processos que ja morreram."""
     lock = work_dir / ".lock"

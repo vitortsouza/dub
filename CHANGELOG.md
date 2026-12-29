@@ -2,6 +2,7 @@
 
 ## [Nao lancado]
 
+- Lote e manutencao do cache: `--batch arquivo.txt` processa varios videos em sequencia (retomando pelo cache e seguindo apos falha, com resumo final); `--clean VIDEO` remove as pastas de trabalho daquele video; `--prune DIAS` remove caches sem uso ha mais de N dias (respeitando locks ativos).
 - Observabilidade e planejamento: `--dry-run` mostra formato, estrategia de conversao, duracao, saida e configuracao sem processar; traducao e TTS mostram porcentagem/ETA e tempo decorrido; `result.json` e gravado na pasta de trabalho (status, tempos, falas, cortes, argumentos; tambem em falha/cancelamento); `--doctor` retorna codigo != 0 e lista problemas quando falta algo critico.
 - Ambiente e seguranca: dependencias divididas em nucleo (`requirements.txt` + `requirements.lock`) e GPU NVIDIA (`requirements-gpu.txt` + `requirements-gpu.lock`, ambos gerados com `uv pip compile`); `setup.sh` valida Python 3.10+, ffmpeg/ffprobe/`rubberband`/`libx264`, espaco em disco, instala GPU so quando `nvidia-smi` existe e aplica `chmod 600` no `.env`; `clean_env` remove chaves `GEMINI_*`/`GOOGLE_API_KEY` dos subprocessos.
 - SRT e VAD mais tolerantes: `parse_srt` aceita UTF-8 (com/sem BOM) e cai para cp1252/latin-1; novo `--srt-lang auto|pt|en` forca o idioma da legenda; sync usa detector de energia por RMS quando o VAD Silero falha; modo gender confere `vocals.wav` antes de medir pitch.
