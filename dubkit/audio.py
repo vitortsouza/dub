@@ -14,8 +14,9 @@ from typing import Callable
 import numpy as np
 
 from .config import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH
-from .utils import (PipelineError, ffprobe_duration, file_fingerprint, load_json,
-                    log as _log, remove_quietly, run_cmd, run_checked, save_json)
+from .utils import (PipelineError, env_float, ffprobe_duration, file_fingerprint,
+                    load_json, log as _log, remove_quietly, run_cmd, run_checked,
+                    save_json)
 
 
 def make_clip(video: str | Path, start: float, end: float, out: str | Path,
@@ -36,7 +37,7 @@ def make_clip(video: str | Path, start: float, end: float, out: str | Path,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out),
-    ], what="recorte do video")
+    ], what="recorte do video", timeout=1800)
     save_json(meta_path, meta)
     return out
 
@@ -51,7 +52,7 @@ def extract_audio(video: str | Path, out_wav: str | Path,
     run_checked([
         "ffmpeg", "-y", "-v", "error", "-i", str(video), "-vn",
         "-ac", str(CHANNELS), "-ar", str(SAMPLE_RATE), "-c:a", "pcm_s16le", str(out),
-    ], what="extracao de audio")
+    ], what="extracao de audio", timeout=1800)
     return out
 
 
@@ -85,7 +86,11 @@ def separate_background(orig_audio: str | Path, work_dir: Path,
             sys.executable, "-m", "demucs", "--two-stems", "vocals",
             "-n", "htdemucs", "-d", dev, "-o", str(out_dir), str(orig_audio),
         ]
-        proc = run_cmd(cmd)
+        try:
+            proc = run_cmd(cmd, timeout=env_float("DUB_DEMUCS_TIMEOUT", 7200))
+        except PipelineError as exc:
+            log(f"Demucs em {dev} falhou: {exc}")
+            continue
         if proc.returncode == 0 and result.exists() and result.stat().st_size > 1000:
             log("Demucs: trilha sem voz gerada.")
             return result
@@ -220,7 +225,7 @@ def mix_tracks(voice_wav: str | Path, bg_wav: str | Path | None, out_wav: str | 
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(voice_wav), "-i", str(bg_input),
                "-filter_complex", fc, "-map", "[a]", "-ar", str(SAMPLE_RATE),
                "-c:a", "pcm_s16le", str(out)]
-        run_checked(cmd, what="mixagem de audio")
+        run_checked(cmd, what="mixagem de audio", timeout=3600)
         if bg_input != Path(bg_wav):
             try:
                 bg_input.unlink()
@@ -230,7 +235,7 @@ def mix_tracks(voice_wav: str | Path, bg_wav: str | Path | None, out_wav: str | 
         cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(voice_wav),
                "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", str(SAMPLE_RATE),
                "-c:a", "pcm_s16le", str(out)]
-        run_checked(cmd, what="mixagem de audio")
+        run_checked(cmd, what="mixagem de audio", timeout=3600)
     return out
 
 
@@ -286,7 +291,7 @@ def mux_output(video: str | Path, audio_wav: str | Path, out_mp4: str | Path,
             "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE),
             "-movflags", "+faststart", str(tmp_out.resolve()),
         ]
-        proc = run_cmd(cmd, cwd=work)
+        proc = run_cmd(cmd, cwd=work, timeout=env_float("DUB_MUX_TIMEOUT", 10800))
         remove_quietly(safe_srt)
         if proc.returncode != 0:
             remove_quietly(tmp_out)
@@ -300,7 +305,7 @@ def mux_output(video: str | Path, audio_wav: str | Path, out_mp4: str | Path,
             "-movflags", "+faststart", str(tmp_out),
         ]
         try:
-            run_checked(cmd, what="mux com legenda embutida")
+            run_checked(cmd, what="mux com legenda embutida", timeout=3600)
         except PipelineError:
             remove_quietly(tmp_out)
             raise
@@ -311,7 +316,7 @@ def mux_output(video: str | Path, audio_wav: str | Path, out_mp4: str | Path,
             "-movflags", "+faststart", str(tmp_out),
         ]
         try:
-            run_checked(cmd, what="mux final")
+            run_checked(cmd, what="mux final", timeout=3600)
         except PipelineError:
             remove_quietly(tmp_out)
             raise

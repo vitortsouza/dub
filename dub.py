@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import signal
 import sys
+import time
 from pathlib import Path
 
 _ACTIVE_LOGFILE: Path | None = None
@@ -229,6 +231,11 @@ def _run_pipeline(args) -> int:
     work_dir.mkdir(parents=True, exist_ok=True)
     acquire_lock(work_dir)
     logfile = work_dir / "run.log"
+    if logfile.exists():
+        try:
+            logfile.replace(work_dir / "run.prev.log")
+        except OSError:
+            pass
     global _ACTIVE_LOGFILE
     _ACTIVE_LOGFILE = logfile
 
@@ -236,6 +243,7 @@ def _run_pipeline(args) -> int:
         log_fn(msg, logfile)
 
     log(f"=== Dublagem: {video.name} ===")
+    log(f"Inicio: {time.strftime('%Y-%m-%d %H:%M:%S')} | args: {' '.join(sys.argv[1:])}")
     log(f"Saida de trabalho: {work_dir}")
 
     # 1) Fonte (converte formatos incompatíveis com MP4 e depois recorta o teste)
@@ -427,8 +435,19 @@ def _run_pipeline(args) -> int:
     return 0
 
 
+def _handle_shutdown(signum, frame):
+    raise KeyboardInterrupt
+
+
 def main(argv: list[str] | None = None) -> int:
     _bootstrap_cuda_libs()
+    for sig_name in ("SIGTERM", "SIGHUP"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, _handle_shutdown)
+            except (OSError, ValueError):
+                pass
     args = build_parser().parse_args(argv)
 
     if args.doctor:

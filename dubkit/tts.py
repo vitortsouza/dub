@@ -14,7 +14,7 @@ from typing import Callable
 import numpy as np
 
 from .config import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH
-from .utils import PipelineError, clean_env, log as _log, run_checked
+from .utils import PipelineError, clean_env, env_float, log as _log, run_checked
 
 MAX_RATE = 50           # teto do rate nativo do edge-tts para falas que estouram
 MAX_RUBBERBAND = 1.35   # aceleracao maxima via rubberband (falas longas)
@@ -63,7 +63,8 @@ async def _synth_all(jobs: list[dict], concurrency: int, log: Callable[[str], No
                     if tmp.exists():
                         tmp.unlink()
                     comm = edge_tts.Communicate(job["text"], job["voice"], rate=rate_str)
-                    await comm.save(str(tmp))
+                    await asyncio.wait_for(comm.save(str(tmp)),
+                                           timeout=env_float("DUB_TTS_TIMEOUT", 90.0))
                     if not tmp.exists() or tmp.stat().st_size < 200:
                         raise PipelineError("edge-tts devolveu audio vazio")
                     tmp.replace(out)
@@ -105,7 +106,11 @@ def decode_clip(path: str | Path, tempo: float = 1.0) -> np.ndarray:
         tempo = max(0.5, min(2.0, float(tempo)))
         cmd += ["-af", f"rubberband=tempo={tempo:.4f}"]
     cmd += ["-f", "f32le", "-ac", "2", "-ar", str(SAMPLE_RATE), "-"]
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=clean_env())
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=clean_env(), timeout=120)
+    except subprocess.TimeoutExpired as exc:
+        raise PipelineError(f"ffmpeg excedeu 120s decodificando {path}") from exc
     if proc.returncode != 0:
         raise PipelineError(f"ffmpeg falhou decodificando {path}: {proc.stderr.decode('utf-8', 'replace')[-400:]}")
     data = proc.stdout
@@ -284,12 +289,12 @@ def render_voice_track(lines: list[dict], total_duration: float, out_wav: Path,
         mp3 = ln.get("tts_mp3")
         if not mp3 or not Path(mp3).exists():
             skipped_no_mp3 += 1
-            log(f"DEBUG render: fala {ln['index']} start={ln.get('start')} sem tts_mp3 valido; ignorada.")
+            log(f"Aviso: fala {ln['index']} start={ln.get('start')} sem audio TTS valido; ignorada.")
             continue
         arr = trim_silence(decode_clip(mp3, tempo=float(ln.get("fit_speed") or 1.0)))
         if arr.size == 0:
             skipped_empty += 1
-            log(f"DEBUG render: fala {ln['index']} start={ln.get('start')} audio vazio; ignorada.")
+            log(f"Aviso: fala {ln['index']} start={ln.get('start')} com audio TTS vazio; ignorada.")
             continue
 
         # Normaliza RMS por fala, respeitando headroom

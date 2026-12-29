@@ -38,7 +38,11 @@ def decode_mono(path: str | Path, sr: int = SR) -> np.ndarray:
         "ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1",
         "-ar", str(sr), "-f", "f32le", "-",
     ]
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=clean_env())
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env=clean_env(), timeout=300)
+    except subprocess.TimeoutExpired as exc:
+        raise PipelineError(f"ffmpeg excedeu 300s decodificando {path}") from exc
     if proc.returncode != 0:
         raise PipelineError(f"ffmpeg falhou decodificando {path}: "
                             f"{proc.stderr.decode('utf-8', 'replace')[-400:]}")

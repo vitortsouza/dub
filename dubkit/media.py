@@ -16,8 +16,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-from .utils import (PipelineError, log as _log, load_json, run_cmd, run_checked,
-                    save_json)
+from .utils import (PipelineError, env_float, log as _log, load_json, run_cmd,
+                    run_checked, save_json)
 
 # Codecs de video que o MP4 aceita sem re-encode.
 MP4_COMPATIBLE_CODECS = {"h264", "hevc", "mpeg4", "av1"}
@@ -222,7 +222,13 @@ def prepare_compatible_source(video: str | Path, work_dir: Path,
         if strategy == "remux":
             # sem filtro de video no remux
             cmd = common + enc_args + audio_args + ["-movflags", "+faststart", str(tmp)]
-        proc = run_cmd(cmd)
+        limit = 1800 if strategy == "remux" else env_float("DUB_TRANSCODE_TIMEOUT", 10800)
+        try:
+            proc = run_cmd(cmd, timeout=limit)
+        except PipelineError as exc:
+            last_err = str(exc)
+            log(f"Formato: falha na conversao ({last_err[:250]}); tentando alternativa...")
+            continue
         if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
             try:
                 _validate_output(tmp, info.duration)

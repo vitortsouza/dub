@@ -53,15 +53,21 @@ def clean_env() -> dict[str, str]:
 def run_cmd(cmd: Iterable[str], *, cwd: str | Path | None = None,
             timeout: float | None = None, capture: bool = True) -> subprocess.CompletedProcess:
     args = [str(c) for c in cmd]
-    proc = subprocess.run(
-        args,
-        cwd=str(cwd) if cwd else None,
-        stdout=subprocess.PIPE if capture else None,
-        stderr=subprocess.PIPE if capture else None,
-        text=True,
-        timeout=timeout,
-        env=clean_env(),
-    )
+    try:
+        proc = subprocess.run(
+            args,
+            cwd=str(cwd) if cwd else None,
+            stdout=subprocess.PIPE if capture else None,
+            stderr=subprocess.PIPE if capture else None,
+            text=True,
+            timeout=timeout,
+            env=clean_env(),
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise PipelineError(
+            f"comando excedeu o tempo limite de {timeout:.0f}s: {' '.join(args[:3])}...") from exc
+    except FileNotFoundError as exc:
+        raise PipelineError(f"ferramenta nao encontrada no PATH: {args[0]}") from exc
     return proc
 
 
@@ -74,11 +80,19 @@ def run_checked(cmd: Iterable[str], *, cwd: str | Path | None = None,
     return proc.stdout or ""
 
 
+def env_float(name: str, default: float) -> float:
+    try:
+        raw = os.environ.get(name)
+        return float(raw) if raw not in (None, "") else default
+    except ValueError:
+        return default
+
+
 def ffprobe_duration(path: str | Path) -> float:
     out = run_checked([
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
         "-of", "default=noprint_wrappers=1:nokey=1", str(path),
-    ], what="ffprobe")
+    ], what="ffprobe", timeout=60)
     try:
         return float(out.strip())
     except ValueError as exc:
