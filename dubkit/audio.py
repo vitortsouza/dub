@@ -28,7 +28,9 @@ def make_clip(video: str | Path, start: float, end: float, out: str | Path,
     log(f"Recorte de teste: {start:.1f}s -> {end:.1f}s em {out.name}...")
     run_checked([
         "ffmpeg", "-y", "-v", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
-        "-i", str(video), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-i", str(video), "-map", "0:v:0", "-map", "0:a:0?",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out),
     ], what="recorte do video")
     return out
@@ -270,8 +272,9 @@ def mux_output(video: str | Path, audio_wav: str | Path, out_mp4: str | Path,
         shutil.copyfile(srt_path, safe_srt)
         cmd = base + [
             "-map", "0:v:0", "-map", "1:a:0",
-            "-vf", f"subtitles={safe_srt.name}",
+            "-vf", f"scale=trunc(iw/2)*2:trunc(ih/2)*2,subtitles={safe_srt.name}",
             "-c:v", "libx264", "-preset", "fast", "-crf", "20",
+            "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE),
             "-movflags", "+faststart", str(tmp_out.resolve()),
         ]

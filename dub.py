@@ -142,7 +142,13 @@ def _doctor() -> int:
         proc = run_cmd([tool, "-version"])
         print(f"{tool}:", "OK" if proc.returncode == 0 else "AUSENTE")
     proc = run_cmd(["ffmpeg", "-hide_banner", "-filters"])
-    print("ffmpeg rubberband:", "OK" if "rubberband" in (proc.stdout or "") else "AUSENTE")
+    filters = proc.stdout or ""
+    print("ffmpeg rubberband:", "OK" if "rubberband" in filters else "AUSENTE")
+    print("ffmpeg legendas (burn-in):", "OK" if "subtitles" in filters else "AUSENTE")
+    proc = run_cmd(["ffmpeg", "-hide_banner", "-encoders"])
+    encoders = proc.stdout or ""
+    print("ffmpeg libx264:", "OK" if "libx264" in encoders else "AUSENTE")
+    print("ffmpeg h264_nvenc:", "OK" if "h264_nvenc" in encoders else "ausente (usa libx264)")
     for mod in ("faster_whisper", "edge_tts", "deep_translator", "google.genai",
                 "demucs", "torch", "numpy", "parselmouth"):
         try:
@@ -180,7 +186,7 @@ def _doctor() -> int:
 
 
 def _run_pipeline(args) -> int:
-    from dubkit import audio, gender, transcribe, translate, tts
+    from dubkit import audio, gender, media, transcribe, translate, tts
     from dubkit import srt as srt_mod
     from dubkit.config import (DEFAULT_ORIG_VOLUME, DEFAULT_VOICE, ROOT,
                                gemini_api_key, gemini_model, gemini_models,
@@ -217,11 +223,12 @@ def _run_pipeline(args) -> int:
     log(f"=== Dublagem: {video.name} ===")
     log(f"Saida de trabalho: {work_dir}")
 
-    # 1) Fonte (video completo ou recorte de teste)
+    # 1) Fonte (converte formatos incompatíveis com MP4 e depois recorta o teste)
+    compatible = media.prepare_compatible_source(video, work_dir, log=log)
     if clip_range:
-        source = audio.make_clip(video, clip_range[0], clip_range[1], work_dir / "source_clip.mp4", log=log)
+        source = audio.make_clip(compatible, clip_range[0], clip_range[1], work_dir / "source_clip.mp4", log=log)
     else:
-        source = video
+        source = compatible
     total = ffprobe_duration(source)
     log(f"Duracao a processar: {fmt_time(total)} ({total:.2f}s)")
 

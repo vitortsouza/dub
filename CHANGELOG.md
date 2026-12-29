@@ -1,5 +1,9 @@
 # Changelog
 
+## [Nao lancado]
+
+- Conversao automatica de formatos (`dubkit/media.py`): `probe_media` + `prepare_compatible_source` detectam container/codec/pix_fmt e usam passthrough (MP4/MOV compativel), remux rapido (MKV/AVI/TS com video compativel) ou transcode para MP4 H.264 yuv420p (VP9/WMV/MPEG-2/10-bit; tenta `h264_nvenc` e cai para `libx264`), com cache `work/<slug>/source_compatible.mp4` + `source_compat.json` e validacao de duracao/stream. Entradas sem video sao rejeitadas com erro claro. `make_clip` e `--burn-subs` normalizam `yuv420p` e dimensoes pares; `--doctor` mostra libx264/nvenc e filtro de legendas.
+
 ## [0.3.0] - 2026-12-29
 
 - Legenda SRT fornecida pelo usuario (`--srt arquivo.srt`): `dubkit/srt.py` le
