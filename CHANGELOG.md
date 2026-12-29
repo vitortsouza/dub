@@ -2,6 +2,7 @@
 
 ## [Nao lancado]
 
+- SRT e VAD mais tolerantes: `parse_srt` aceita UTF-8 (com/sem BOM) e cai para cp1252/latin-1; novo `--srt-lang auto|pt|en` forca o idioma da legenda; sync usa detector de energia por RMS quando o VAD Silero falha; modo gender confere `vocals.wav` antes de medir pitch.
 - Execucao resiliente: timeouts configuraveis em `ffmpeg`/`ffprobe`/Demucs/conversao/edge-tts (`DUB_DEMUCS_TIMEOUT`, `DUB_TRANSCODE_TIMEOUT`, `DUB_MUX_TIMEOUT`, `DUB_TTS_TIMEOUT`), `SIGTERM`/`SIGHUP` tratados como cancelamento limpo com remocao de locks/temporarios, `run.log` reiniciado a cada execucao (anterior em `run.prev.log`) com cabecalho de data/argumentos e avisos de render sem prefixo DEBUG.
 - Cache confiavel e trava de execucao: pasta de trabalho agora inclui hash do caminho do video (`work_slug`, evita colisao entre arquivos de mesmo nome); `lines.json`/`source_clip.mp4`/SRT sao validados por metadados de origem e parametros (video, SRT, modelo, idioma, device, clip); `.lock` por pasta de trabalho impede duas execucoes simultaneas (locks de processos mortos sao reciclados). Testes em `tests/test_cache.py`.
 - Guard de traducao completa (`translate.py`, `--allow-untranslated`): falas que sobram depois das rodadas do Gemini vao para o Google Translate; se ainda faltar traducao o pipeline para com erro (lista de falas) em vez de sintetizar ingles com voz pt-BR. Testes em `tests/test_translate.py`.

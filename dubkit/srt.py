@@ -87,9 +87,20 @@ def _clean_cue_text(raw: str) -> str:
     return out
 
 
+def read_text_auto(path: str | Path) -> str:
+    """Le texto tentando UTF-8 (com/sem BOM) e caindo para cp1252/latin-1."""
+    data = Path(path).read_bytes()
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("latin-1", errors="replace")
+
+
 def parse_srt(path: str | Path) -> list[dict]:
     """Le um SRT e devolve falas dublaveis com tempos em segundos."""
-    raw = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    raw = read_text_auto(path)
     raw = raw.replace("\r\n", "\n").replace("\r", "\n")
     blocks = re.split(r"\n\s*\n", raw.strip())
     cues: list[dict] = []
@@ -176,7 +187,33 @@ def _best_shift(cue_mask: np.ndarray, speech_mask: np.ndarray) -> tuple[float, i
     return float(values[pos] / total), int(valid_lags[pos])
 
 
-def _build_speech_mask(media_path: str | Path) -> tuple[np.ndarray, float]:
+def _energy_speech_mask(audio: np.ndarray, sr: int, n: int) -> np.ndarray:
+    """Fallback simples de atividade de fala por energia (RMS) quando o VAD falha."""
+    frame = max(1, int(HOP_S * sr))
+    mask = np.zeros(n, dtype=np.float32)
+    usable = (audio.size // frame) * frame
+    if usable <= 0:
+        return mask
+    frames = audio[:usable].reshape(-1, frame).astype(np.float64)
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    if rms.size == 0:
+        return mask
+    threshold = max(0.004, float(np.percentile(rms, 95)) * 0.12)
+    active = rms >= threshold
+    # fecha buracos curtos (< 300 ms) para nao fragmentar frases
+    gap = max(1, int(0.30 / HOP_S))
+    idx = np.flatnonzero(active)
+    if idx.size == 0:
+        return mask
+    for a, b in zip(idx[:-1], idx[1:]):
+        if 1 < b - a <= gap:
+            active[a:b] = True
+    mask[:active.size] = active.astype(np.float32)
+    return mask
+
+
+def _build_speech_mask(media_path: str | Path,
+                       log: Callable[[str], None] = _log) -> tuple[np.ndarray, float]:
     """Decodifica o video em 16 kHz mono e roda Silero VAD (faster-whisper)."""
     audio = gender.decode_mono(media_path)
     duration = audio.size / float(gender.SR)
@@ -184,12 +221,16 @@ def _build_speech_mask(media_path: str | Path) -> tuple[np.ndarray, float]:
     mask = np.zeros(n, dtype=np.float32)
     if duration <= 0:
         return mask, 0.0
-    from faster_whisper.vad import VadOptions, get_speech_timestamps
-    chunks = get_speech_timestamps(
-        audio,
-        vad_options=VadOptions(threshold=0.5, min_silence_duration_ms=500, speech_pad_ms=30),
-        sampling_rate=gender.SR,
-    )
+    try:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        chunks = get_speech_timestamps(
+            audio,
+            vad_options=VadOptions(threshold=0.5, min_silence_duration_ms=500, speech_pad_ms=30),
+            sampling_rate=gender.SR,
+        )
+    except Exception as exc:  # noqa: BLE001 - VAD indisponivel: usa energia
+        log(f"SRT sync: VAD indisponivel ({str(exc)[:160]}); usando detector de energia simples.")
+        return _energy_speech_mask(audio, gender.SR, n), duration
     frame = HOP_S * gender.SR
     for ch in chunks:
         i0 = max(0, int(round(ch["start"] / frame)))
@@ -214,7 +255,7 @@ def estimate_sync(lines: list[dict], media_path: str | Path, *, log: Callable[[s
                 f"offset {info['offset']:+.2f}s, aderencia {info['score']:.1%}).")
             return info
 
-    speech_mask, duration = _build_speech_mask(media_path)
+    speech_mask, duration = _build_speech_mask(media_path, log=log)
     if not np.any(speech_mask):
         info = {"scale": 1.0, "offset": 0.0, "score": 0.0, "baseline": 0.0,
                 "duration": duration, "adjusted": False}
@@ -290,6 +331,7 @@ def _merge_close(lines: list[dict], min_window: float = 0.40, max_span: float = 
 def prepare_lines(srt_path: str | Path, *, video_path: str | Path, total_clip: float,
                   clip_range: tuple[float, float] | None = None,
                   cache_path: Path | None = None,
+                  srt_lang: str | None = None,
                   log: Callable[[str], None] = _log) -> tuple[list[dict], str, dict]:
     """Parseia o SRT, sincroniza com o video, recorta para o trecho e detecta idioma."""
     srt_path = Path(srt_path)
@@ -323,14 +365,18 @@ def prepare_lines(srt_path: str | Path, *, video_path: str | Path, total_clip: f
             f"SRT sem falas dentro do trecho processado ({total_clip:.1f}s apos alinhamento): {srt_path.name}")
     lines = _merge_close(mapped)
 
-    lang = detect_language(lines)
+    if srt_lang in ("pt", "en"):
+        lang = srt_lang
+        log(f"SRT: {len(lines)} falas no trecho; idioma forcado: {lang} (--srt-lang).")
+    else:
+        lang = detect_language(lines)
     if lang == "pt":
         for ln in lines:
             ln["translated"] = ln["text"]
             ln["translation_source"] = "srt"
-        log(f"SRT: {len(lines)} falas no trecho; idioma detectado pt-BR (texto usado como traducao).")
+        log(f"SRT: {len(lines)} falas no trecho; idioma {'forcado' if srt_lang else 'detectado'} pt-BR (texto usado como traducao).")
     else:
-        log(f"SRT: {len(lines)} falas no trecho; idioma detectado ingles (sera traduzido para pt-BR).")
+        log(f"SRT: {len(lines)} falas no trecho; idioma {'forcado' if srt_lang else 'detectado'} ingles (sera traduzido para pt-BR).")
     log(f"SRT: tempo no video = {scale:.5f} * tempo_srt {offset:+.2f}s "
         f"(duracao do video {full_duration:.1f}s).")
     return lines, lang, info

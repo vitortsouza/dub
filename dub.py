@@ -87,6 +87,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clip", help="Processa so um trecho: START-END (ex.: 0-90 ou 0:30-2:00).")
     p.add_argument("--srt", help="Usa uma legenda .srt existente em vez de transcrever; "
                                  "ajusta tempos atrasados/adiantados e traduz se estiver em ingles.")
+    p.add_argument("--srt-lang", choices=("auto", "pt", "en"), default="auto",
+                   help="Forca o idioma do SRT (auto = heuristica por texto).")
     p.add_argument("--model", default=os.environ.get("DUB_MODEL", DEFAULT_MODEL),
                    help="Modelo faster-whisper (large-v3-turbo, medium, small, etc.).")
     p.add_argument("--language", default="en", help="Idioma de origem (ou 'auto').")
@@ -297,13 +299,14 @@ def _run_pipeline(args) -> int:
                 log("SRT: --force-transcribe, refazendo alinhamento...")
             lines, srt_lang, _sync_info = srt_mod.prepare_lines(
                 srt_input, video_path=video, total_clip=total, clip_range=clip_range,
-                cache_path=ROOT / "work" / f".srt_sync_{slug}.json", log=log,
+                cache_path=ROOT / "work" / f".srt_sync_{slug}.json",
+                srt_lang=None if args.srt_lang == "auto" else args.srt_lang, log=log,
             )
             save_json(lines_path, lines)
             save_json(srt_meta_path, srt_meta)
             log(f"SRT: {len(lines)} falas alinhadas salvas em {lines_path.name}.")
         else:
-            srt_lang = srt_mod.detect_language(lines)
+            srt_lang = args.srt_lang if args.srt_lang != "auto" else srt_mod.detect_language(lines)
             log(f"SRT: {len(lines)} falas carregadas do cache ({lines_path.name}; idioma {srt_lang}).")
     else:
         lines_meta_path = work_dir / "lines_meta.json"
@@ -361,9 +364,15 @@ def _run_pipeline(args) -> int:
             stem_src = audio_wav
         else:
             bg_prepared = audio.separate_background(audio_wav, work_dir, device=args.demucs_device, log=log)
-            stem_src = bg_prepared.with_name("vocals.wav") if bg_prepared else audio_wav
-            if not bg_prepared:
-                log("Aviso: Demucs falhou; pitch sera medido no audio original (menos preciso).")
+            vocals_path = bg_prepared.with_name("vocals.wav") if bg_prepared else None
+            if vocals_path is not None and vocals_path.exists():
+                stem_src = vocals_path
+            else:
+                stem_src = audio_wav
+                if bg_prepared:
+                    log("Aviso: stem vocals.wav ausente; pitch sera medido no audio original (menos preciso).")
+                else:
+                    log("Aviso: Demucs falhou; pitch sera medido no audio original (menos preciso).")
         log("Voz por genero: analisando pitch das falas no stem vocal...")
         gender.detect_genders(lines, stem_src, threshold=args.gender_threshold, log=log)
         for ln in lines:
