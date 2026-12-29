@@ -79,7 +79,7 @@ varios modelos, defina `GEMINI_MODELS=modelo1,modelo2,...` no `.env`: o
 # MKV/WebM/AVI/TS com SRT externo: formato e convertido/remuxado sozinho
 .venv/bin/python dub.py "C:\Users\vitor\Downloads\EP05.mkv" --clip 0-60 \
   --srt "C:\Users\vitor\Downloads\EP05.en.srt" --voice-mode gender \
-  --gender-threshold 220 --orig-volume 0.80
+  --gender-threshold 230 --orig-volume 0.80
 
 # forcar idioma do SRT (auto|pt|en) quando a heuristica errar
 .venv/bin/python dub.py EP.mp4 --srt EP.srt --srt-lang pt
@@ -146,7 +146,7 @@ Aceita caminhos do Windows (`C:\...`) ou do WSL (`/mnt/c/...`).
    na transcricao. Com `--voice-mode gender`, o pitch (F0 via Praat
    `parselmouth`, com fallback YIN) de cada fala e medido no stem vocal do
    Demucs (44,1 kHz -> 16 kHz mono): F0 mediana >= `--gender-threshold`
-   (default 220 Hz, pois vozes masculinas nao graves passam de 165 Hz) usa
+   (default 230 Hz, pois vozes masculinas nao graves passam de 165 Hz) usa
    Francisca; o resto usa a voz principal (Antonio). Falas sem pitch confiavel
    herdam o genero do vizinho. A traducao ainda nao recebe dica de genero
    (concordancia pode sair no masculino). Cada fala e medida contra a janela
@@ -195,7 +195,7 @@ original.
 | `--voice` | Voz edge-tts principal/masculina (default `pt-BR-AntonioNeural`). |
 | `--voice-mode single\|gender` | `single` (default) usa uma voz; `gender` usa Francisca nas falas femininas. |
 | `--female-voice` | Voz feminina (default `pt-BR-FranciscaNeural`). |
-| `--gender-threshold HZ` | Limiar de F0 entre masculino/feminino (default 220 Hz). |
+| `--gender-threshold HZ` | Limiar de F0 entre masculino/feminino (default 230 Hz). |
 | `--list-voices` | Lista vozes pt-BR disponiveis. |
 | `--model` | Modelo Whisper (default `large-v3-turbo`; ex.: `medium`, `small`). |
 | `--device auto\|cuda\|cpu` | Device do Whisper. |
@@ -265,7 +265,7 @@ default) e `pt-BR-FranciscaNeural` (feminina). Confirme com `--list-voices`.
   proximo; se todos falharem, ha novas rodadas com pausa.
 - **Voz feminina trocada**: o `--voice-mode gender` depende de pitch; veja no
   log a contagem de femininas/masculinas e os `f0_median` em `lines.json`.
-  O default agora e 220 Hz (vozes masculinas nao graves podem passar de 165 Hz).
+  O default agora e 230 Hz (vozes masculinas nao graves podem passar de 165 Hz).
   Se ainda houver vozes masculinas virando femininas, suba `--gender-threshold`
   (ex.: 200) ou use `--voice-mode single`.
 - **SRT desalinhado ou com duracao diferente do video**: o pipeline estima

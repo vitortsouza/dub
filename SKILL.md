@@ -49,7 +49,7 @@ cd /mnt/c/Scripts/dub
 # teste com voz masculina/feminina por pitch e fundo em 80% durante a fala
 .venv/bin/python dub.py "C:\Users\vitor\Downloads\VIDEO.mp4" --clip 0-60 \
   --srt "C:\Users\vitor\Downloads\LEGENDA.srt" \
-  --voice-mode gender --gender-threshold 220 --orig-volume 0.80
+  --voice-mode gender --gender-threshold 230 --orig-volume 0.80
 
 # teste com ajuste de fundo (default: 50% durante fala, 100% nas pausas)
 .venv/bin/python dub.py "C:\Users\vitor\Downloads\VIDEO.mp4" --clip 0-60 \
@@ -58,7 +58,7 @@ cd /mnt/c/Scripts/dub
 # MKV/WebM/AVI/TS: a conversao (remux ou transcode para MP4/H.264) e automatica
 .venv/bin/python dub.py "C:\Users\vitor\Downloads\EPISODIO.mkv" --clip 0-60 \
   --srt "C:\Users\vitor\Downloads\EPISODIO.en.srt" --voice-mode gender \
-  --gender-threshold 220 --orig-volume 0.80
+  --gender-threshold 230 --orig-volume 0.80
 ```
 
 3. Depois de validar o trecho, rode o video inteiro (em background se demorar,
@@ -93,10 +93,10 @@ onde parou; `--force-*` refaz a etapa. Nao apague o cache sem necessidade.
   linha `SRT sync:` no log (escala, offset, score). Reexecutar sem mudar SRT,
   video ou parametros reaproveita `lines.json`.
 - `--voice-mode gender`: voz feminina `pt-BR-FranciscaNeural` nas falas com
-  pitch >= `--gender-threshold` (default 220 Hz; pitch via Praat com fallback
+  pitch >= `--gender-threshold` (default 230 Hz; pitch via Praat com fallback
   YIN) e `--voice` (default `pt-BR-AntonioNeural`) nas demais. A deteccao roda
   antes da traducao e o Gemini recebe a dica `[female]`/`[male]` para
-  concordancia de genero. Ajuste para ~200-220 Hz se houver muitas vozes
+  concordancia de genero. Ajuste para ~200-230 Hz se houver muitas vozes
   masculinas classificadas como femininas; diminua para ~180 Hz se houver
   muitas femininas classificadas como masculinas.
 - `--voice`, `--female-voice`: vozes edge-tts (so existem essas duas em pt-BR).
@@ -154,7 +154,7 @@ tail -n 20 work/<slug>_<hash>/run.log
 - Em `--voice-mode gender`, `work/<slug>_<hash>[_clip_...]/lines.json` tem
   `gender`, `f0_median` e `voice` por fala; o log mostra quantas ficaram
   femininas/masculinas. Se a classificacao parecer errada, ajuste
-  `--gender-threshold` (default 220 Hz) ou caia para `--voice-mode single`.
+  `--gender-threshold` (default 230 Hz) ou caia para `--voice-mode single`.
 - Com `--srt`, confira no log `SRT sync: ...` e se o trabalho foi salvo em
   `work/<slug>_<hash>_srt...`; o `.srt` de saida e gerado em pt-BR ao lado do
   MP4 (nao sobrescreve o SRT original).

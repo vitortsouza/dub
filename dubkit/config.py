@@ -21,7 +21,7 @@ DEFAULT_ORIG_ATTACK_MS = 150.0
 DEFAULT_ORIG_RELEASE_MS = 350.0
 # Vozes masculinas nao graves podem passar de 165 Hz; 190 Hz reduz falsos
 # femininos (vozes femininas tipicas ficam acima de ~200 Hz).
-DEFAULT_GENDER_THRESHOLD = 220.0
+DEFAULT_GENDER_THRESHOLD = 230.0
 SAMPLE_RATE = 48000
 CHANNELS = 2
 SAMPLE_WIDTH = 2
