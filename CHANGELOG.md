@@ -2,6 +2,20 @@
 
 ## [Nao lancado]
 
+### Validacao 0.4.0 (testes de 60 s em 6 episodios, SRT externo)
+
+- Videos em `C:\Users\vitor\Downloads\IASiP`: S17E03 e S17E04 (MP4) e
+  S17E05-S17E08 (MKV 1080p, 5.1, remuxados automaticamente para MP4) com
+  `--clip 0-60 --srt ... --voice-mode gender --gender-threshold 220
+  --orig-volume 0.80`.
+- Todos concluiram com `status=ok` em `result.json`: 60,02 s, drift 0,00 s,
+  H.264 1080p (MKV) / 720p (MP4) + AAC estereo; 13-30 falas por trecho;
+  SRT sync 86,7-92,3% (E08 ja alinhado, 88,3%); fundo 0.80/1.00 confirmado no
+  log; tempos de 204-396 s por trecho.
+- Saidas ao lado dos originais: `*.pt-BR.sample-0-60.mp4` e `.srt`.
+- Bug encontrado nos MKVs: audio 5.6/5.1 fazia o encode AAC do recorte falhar;
+  corrigido forcando `-ac 2` em remux/transcode/`make_clip`.
+
 - Correcao em fontes com audio surround (5.1/7.1 de MKV/TS): remux/transcode e recorte forcam audio estereo (`-ac 2`) para o encoder AAC nao falhar.
 - Qualidade e manutencao: esquema `Line` (`dubkit/types.py`) tipado nos modulos; decodificacao ffmpeg unificada em `utils.decode_pcm` (usada por `gender` e `tts`); mixagem ancora a duracao final na do video (`apad`+`atrim`); no modo `--voice-mode gender` a deteccao de pitch roda antes da traducao e o Gemini recebe dica `[female]`/`[male]` para concordancia de genero.
 - Lote e manutencao do cache: `--batch arquivo.txt` processa varios videos em sequencia (retomando pelo cache e seguindo apos falha, com resumo final); `--clean VIDEO` remove as pastas de trabalho daquele video; `--prune DIAS` remove caches sem uso ha mais de N dias (respeitando locks ativos).
