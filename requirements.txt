@@ -1,0 +1,11 @@
+faster-whisper>=1.1
+# PyAV 17+ removeu o parametro metadata_errors usado pelo faster-whisper 1.2
+av>=16,<17
+edge-tts>=7.0
+deep-translator>=1.11
+google-genai>=1.0
+demucs>=4.0
+numpy>=1.26
+praat-parselmouth>=0.4.7
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9

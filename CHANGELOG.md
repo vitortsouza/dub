@@ -1,0 +1,115 @@
+# Changelog
+
+## [0.3.0] - 2026-12-29
+
+- Legenda SRT fornecida pelo usuario (`--srt arquivo.srt`): `dubkit/srt.py` le
+  cues (remove tags de locutor/som, hifens e notas musicais), detecta se o texto
+  esta em ingles ou pt-BR e usa o SRT no lugar da transcricao Whisper. SRT em
+  pt-BR entra direto como traducao; SRT em ingles passa pela traducao
+  Gemini/Google e pode ser encurtado nas falas longas.
+- Sincronia automatica do SRT com o audio do video: VAD Silero (via
+  faster-whisper) + correlacao cruzada por FFT estimam deslocamento e escala
+  linear (`video = escala * srt + offset`), cobrindo legendas atrasadas/
+  adiantadas e versoes com intro/creditos diferentes. O alinhamento usa o video
+  completo mesmo em `--clip` e fica em cache em
+  `work/.srt_sync_<slug>.json`; o resultado (escala, offset, score vs baseline)
+  aparece no log. Para videos com menos de 180 s a escala fica fixa em 1.0.
+- Volume padrao do fundo durante a dublagem alterado de 0.20 para 0.50
+  (`DEFAULT_ORIG_VOLUME`); nas pausas continua 1.0.
+- Deteccao de genero mais robusta: pitch estimado com Praat
+  (`praat-parselmouth`, fallback YIN) e limiar default elevado de 165 Hz para
+  190 Hz, depois 220 Hz (v0.3.1 em desenvolvimento), evitando classificar como
+  femininas vozes masculinas nao graves. `--gender-threshold` continua ajustavel
+  e `--doctor` verifica o parselmouth. O valor padrao foi ajustado para 220 Hz
+  após testes em episodios variados: 165 Hz gerava muitos falsos positivos
+  (masculinas virando femininas), 190 Hz ainda tinha alguns, enquanto 220 Hz
+  oferece um bom equilíbrio (~55% femininas genuinas, few falsos positivos).
+- Teste `--clip 0-60 --srt .../It's.Always.Sunny.in.Philadelphia.S17E03.en.srt
+  --voice-mode gender`: SRT de 502 cues alinhado com escala 1.001 e offset
+  -6.06 s; trecho em ingles traduzido e mixado com fundo 0.50; saida
+  `IASiP.S17E03.pt-BR.srt-sample-0-60.mp4` + `.srt`.
+
+### Validacao 0.3.0 (teste de 60 s com SRT externo)
+
+- Comando: `--clip 0-60 --srt It's.Always.Sunny.in.Philadelphia.S17E03.en.srt
+  --voice-mode gender -o ...\IASiP.S17E03.pt-BR.srt-sample-0-60.mp4`; duracao
+  total ~2m07s (sync SRT 24s, traducao 8s, Demucs 33s, TTS 42s, mix/mux 12s).
+- `SRT sync`: video = 1.00100*srt - 6.06s, aderencia 87.1% (sem ajuste 81.0%);
+  26 falas no trecho 0-60; idioma detectado ingles.
+- Genero (Praat, limiar 190 Hz): 12 femininas (F0 mediana 237 Hz) e 14
+  masculinas (F0 mediana 134 Hz); TTS 26 falas (14 Antonio, 12 Francisca),
+  10 encurtadas pelo Gemini, 2 com rate maior, 14 rubberband (media 1.18x),
+  0 cortes.
+- Mixagem bed com fundo 0.50 durante dublagem e 1.00 nas pausas; saida
+  `IASiP.S17E03.pt-BR.srt-sample-0-60.mp4` (5,7 MB, 60,018 s, h264 720x404
+  copiado, AAC 48k estereo, media -18.6 dB, pico -1.4 dB) + `.srt` com 26
+  falas; video completo anterior `IASiP.S17E03.pt-BR.mp4` nao foi alterado.
+
+## [0.2.0] - 2026-12-29
+
+- Mixagem com envelope explicito (`audio._build_gain_envelope`): fundo em
+  `--orig-volume` (default 0.20) durante a dublagem e `--orig-gap-volume`
+  (default 1.0) nas pausas, com ataque/release (150/350 ms) e pausas < 280 ms
+  fundidas. Modo bed (Demucs `no_vocals`) continua padrao; `--no-demucs` ou
+  falha do Demucs usa o audio original completo com o mesmo envelope. O antigo
+  `--bg-volume` vira alias de `--orig-volume`.
+- Voz por genero (`--voice-mode gender`, opcional; default `single`):
+  `dubkit/gender.py` mede F0 por YIN no stem vocal do Demucs e escolhe
+  `pt-BR-FranciscaNeural` para falas femininas e `--voice` (Antonio) para as
+  masculinas, com limiar `--gender-threshold` (default 165 Hz) e heranca do
+  vizinho em falas sem pitch confiavel. Demucs roda antes do TTS nesse modo e e
+  reaproveitado na mixagem; traducao ainda nao recebe dica de genero.
+- Fallback de modelos Gemini configuravel via `GEMINI_MODELS` (lista separada
+  por virgula/espaco): ordem = `GEMINI_MODEL`, `GEMINI_MODELS`, default. 404
+  aposenta o modelo na execucao; 429/5xx/timeout passam na hora para o proximo;
+  se todos falharem, 3 rodadas com pausa. `--doctor` mostra a ordem e o modelo
+  usado. `.env.example` e `.env` atualizados com o exemplo
+  `gemini-4-hydrogen,gemma-4-26b-a4b-it,gemini-3.5-flash-lite,gemini-flash-lite-latest`.
+- `SKILL.md` (raiz e `~/.config/opencode/skills/dub/`) com o passo a passo para
+  outro agente de IA dublar videos indicados pelo usuario.
+- Validado em `--clip 0-60 --voice-mode gender` do `IASiP.S17E03.mp4`:
+  35 falas, 17 femininas (Francisca) / 18 masculinas (Antonio), 15 encurtadas,
+  5 com rate maior, 18 rubberband, 0 cortes; Demucs bed + envelope 0.20/1.0;
+  saida `IASiP.S17E03.pt-BR.sample-0-60.mp4` (60,018 s, audio AAC 48k estereo,
+  media -18.3 dB, pico -1.5 dB) e `.srt` com 35 falas.
+
+## [0.1.0] - 2026-12-28
+
+- Pipeline inicial em `C:\Scripts\dub`: faster-whisper `large-v3-turbo` (word
+  timestamps + VAD, segmentacao em frases, fusao de falas com janela < 0,5 s),
+  traducao Gemini com fallback Google Translate, edge-tts com ajuste em cascata
+  (encurtar via Gemini > 1.38x, rate nativo ate +50% > 1.30x, rubberband ate
+  1.35x / 1.65x em falas curtas), Demucs `htdemucs` para separar voz/trilha,
+  mixagem com sidechain ducking + loudnorm, SRT e mux sem re-encode de video.
+- CLI `dub.py` com `--clip` para teste, `--doctor`, `--list-voices`, cache por
+  etapa em `work/`.
+- `.env.example`, `requirements.txt` (fixa `av>=16,<17` por causa do
+  `metadata_errors` removido no PyAV 17+), `.gitignore`, `README.md`,
+  `setup.sh` (venv em `~/.venvs/dub`, work em `~/.cache/dub-work`).
+- Validado em `--clip 0-90` do `IASiP.S17E03.mp4`: 53 falas, 0 cortes,
+  duracao final igual a origem, Demucs em CUDA.
+
+## [0.1.1] - 2026-12-28
+
+- `utils.clean_env()`: remove as libs CUDA (bootstrap) do `LD_LIBRARY_PATH` de
+  subprocessos; cada `ffmpeg` caiu de ~5,4 s para ~0,2 s de startup (era a
+  causa das pausas de minutos em medicao/render/mixagem).
+- Gemini: `MIN_REQUEST_INTERVAL=6s` (~10 RPM, evita 429/503 em rajada); apenas
+  `gemini-3.5-flash-lite` em `FALLBACK_MODELS` (os demais davam 404/504 e
+  desperdicavam ~40 s por lote); 3 tentativas por lote, backoff maior para
+  429/5xx; lotes com falha sao repetidos em 2 rodadas; Google Translate so e
+  usado sem Gemini e aborta rapido se o IP estiver rate-limited.
+- Traducao persistida em `lines.json` apos cada lote (`progress_cb`), entao
+  interrupcoes nao perdem traducao ja feita; log de "sintese base concluida"
+  e marcos de render no `dub.py`.
+- `--clip 0-90` completo em 54 s com cache (antes 7m02s).
+
+### Validacao no episodio completo
+
+- `IASiP.S17E03.mp4` (21m38s, 571 falas): traducao Gemini em 2m10s (lote
+  201-250 repetido apos 503), TTS base ~20 min, 160 falas encurtadas pelo
+  Gemini, 74 com rate maior, 265 rubberband (media 1.20x), 2 cortadas com fade
+  no total; Demucs CUDA em 2m45s; total ~35 min.
+- Saida: `C:\Users\vitor\Downloads\IASiP.S17E03.pt-BR.mp4` (112 MB, video
+  h264 copiado, audio AAC 48k estereo 192k, duracao 1298,005s identica) e
+  `.srt` com 571 falas; loudness medio -19,8 dB, pico -1,1 dB.
