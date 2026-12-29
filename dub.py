@@ -434,6 +434,12 @@ def _run_pipeline(args) -> int:
                     log("Aviso: Demucs falhou; pitch sera medido no audio original (menos preciso).")
         log("Voz por genero: analisando pitch das falas no stem vocal...")
         gender.detect_genders(lines, stem_src, threshold=args.gender_threshold, log=log)
+        # Log de pitch salvo para analise/calibragem do limiar.
+        pitch_rows = [{"id": ln.get("id"), "start": ln.get("start"), "end": ln.get("end"),
+                       "f0_median": ln.get("f0_median"), "gender": ln.get("gender")}
+                      for ln in lines]
+        save_json(work_dir / "pitch.json", pitch_rows)
+        log(f"Pitch: {len(pitch_rows)} falas salvas em {work_dir / 'pitch.json'}.")
         for ln in lines:
             ln["voice"] = args.female_voice if ln.get("gender") == "female" else (args.voice or DEFAULT_VOICE)
         save_json(lines_path, lines)

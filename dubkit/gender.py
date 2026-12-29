@@ -155,6 +155,12 @@ def detect_genders(lines: list[Line], vocals_wav: str | Path, *,
         nxt = next((lines[j]["gender"] for j in range(i + 1, len(lines)) if lines[j].get("gender")), None)
         ln["gender"] = prev if (prev and (prev == nxt or not nxt)) else (nxt or "male")
 
+    # Log de pitch por fala (ajuda a calibrar --gender-threshold).
+    for i, ln in enumerate(lines):
+        f0 = ln.get("f0_median")
+        f0_txt = f"{f0:.1f} Hz" if isinstance(f0, (int, float)) else "sem pitch"
+        log(f"  pitch linha {ln.get('id', i + 1)}: {f0_txt} -> {ln.get('gender')}")
+
     female = sum(1 for ln in lines if ln["gender"] == "female")
     male = len(lines) - female
     f_fem = [ln["f0_median"] for ln in lines if ln["gender"] == "female" and ln.get("f0_median")]
