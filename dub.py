@@ -129,6 +129,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force-tts", action="store_true", help="Refaz a sintese de voz.")
     p.add_argument("--burn-subs", action="store_true", help="Queima as legendas no video (re-encode).")
     p.add_argument("--embed-subs", action="store_true", help="Embute a legenda como faixa no MP4.")
+    p.add_argument("--dry-run", action="store_true",
+                   help="Mostra o plano (formato, conversao, duracao, saida) sem processar.")
     p.add_argument("--doctor", action="store_true", help="Checa dependencias, GPU, chave e servicos.")
     p.add_argument("--list-voices", action="store_true", help="Lista vozes pt-BR do edge-tts.")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -138,32 +140,45 @@ def build_parser() -> argparse.ArgumentParser:
 def _doctor() -> int:
     import importlib
     import shutil
-    import subprocess
 
     from dubkit.config import (gemini_api_key, gemini_model, gemini_models,
                                load_env)
     from dubkit.utils import run_cmd
 
     load_env()
+    problems: list[str] = []
     print("== Checagem do ambiente ==")
     print("Python:", sys.version.split()[0], "|", sys.executable)
     for tool in ("ffmpeg", "ffprobe"):
         if shutil.which(tool) is None:
             print(f"{tool}: AUSENTE")
+            problems.append(f"{tool} ausente")
             continue
         proc = run_cmd([tool, "-version"])
-        print(f"{tool}:", "OK" if proc.returncode == 0 else "AUSENTE")
+        ok = proc.returncode == 0
+        print(f"{tool}:", "OK" if ok else "AUSENTE")
+        if not ok:
+            problems.append(f"{tool} com falha")
     if shutil.which("ffmpeg"):
         proc = run_cmd(["ffmpeg", "-hide_banner", "-filters"])
         filters = proc.stdout or ""
-        print("ffmpeg rubberband:", "OK" if "rubberband" in filters else "AUSENTE")
-        print("ffmpeg legendas (burn-in):", "OK" if "subtitles" in filters else "AUSENTE")
+        has_rb = "rubberband" in filters
+        has_subs = "subtitles" in filters
+        print("ffmpeg rubberband:", "OK" if has_rb else "AUSENTE")
+        print("ffmpeg legendas (burn-in):", "OK" if has_subs else "AUSENTE")
+        if not has_rb:
+            problems.append("ffmpeg sem filtro rubberband")
+        if not has_subs:
+            problems.append("ffmpeg sem filtro subtitles (burn-in)")
         proc = run_cmd(["ffmpeg", "-hide_banner", "-encoders"])
         encoders = proc.stdout or ""
         print("ffmpeg libx264:", "OK" if "libx264" in encoders else "AUSENTE")
         print("ffmpeg h264_nvenc:", "OK" if "h264_nvenc" in encoders else "ausente (usa libx264)")
+        if "libx264" not in encoders:
+            problems.append("ffmpeg sem libx264")
     else:
         print("ffmpeg filtros/encoders: AUSENTE")
+    critical_mods = {"faster_whisper", "edge_tts", "deep_translator", "numpy"}
     for mod in ("faster_whisper", "edge_tts", "deep_translator", "google.genai",
                 "demucs", "torch", "numpy", "parselmouth"):
         try:
@@ -171,6 +186,8 @@ def _doctor() -> int:
             print(f"modulo {mod}: OK")
         except Exception as exc:  # noqa: BLE001
             print(f"modulo {mod}: FALHOU ({str(exc)[:120]})")
+            if mod in critical_mods:
+                problems.append(f"modulo {mod} ausente")
     try:
         import torch
         print("torch CUDA:", torch.cuda.is_available(),
@@ -189,14 +206,69 @@ def _doctor() -> int:
             data = client.generate_json('Return ONLY JSON: {"lines":[{"id":1,"text":"ok"}]}', label="doctor")
             print("Gemini teste:", f"OK (usando {client.model})" if data.get("lines") else "resposta inesperada")
         except Exception as exc:  # noqa: BLE001
-            print("Gemini teste: FALHOU -", str(exc)[:200])
+            print("Gemini teste: FALHOU (usara Google Translate) -", str(exc)[:200])
     try:
         from dubkit.tts import list_pt_voices
         list_pt_voices()
     except Exception as exc:  # noqa: BLE001
         print("edge-tts teste: FALHOU -", str(exc)[:200])
+        problems.append("edge-tts sem conexao")
     env_file = Path(__file__).resolve().parent / ".env"
     print(".env:", "encontrado" if env_file.exists() else "ausente (copie .env.example para .env)")
+    if not env_file.exists():
+        problems.append(".env ausente")
+    if problems:
+        print("RESULTADO: FALHA - " + "; ".join(problems))
+        return 1
+    print("RESULTADO: OK")
+    return 0
+
+
+def _dry_run(args) -> int:
+    from dubkit import media
+    from dubkit.config import gemini_api_key, gemini_model, load_env
+    from dubkit.utils import (PipelineError, ensure_tool, fmt_time, normalize_path,
+                              parse_clip)
+
+    load_env()
+    for tool in ("ffmpeg", "ffprobe"):
+        ensure_tool(tool)
+    video = normalize_path(args.video).resolve()
+    if not video.exists():
+        raise PipelineError(f"Video nao encontrado: {video}")
+    clip_range = parse_clip(args.clip) if args.clip else None
+    info = media.probe_media(video)
+    strategy = media.decide_strategy(info)
+    total = info.duration
+    if clip_range:
+        total = max(0.0, min(info.duration, clip_range[1]) - clip_range[0])
+    if clip_range:
+        default_name = f"{video.stem}.pt-BR.sample-{clip_range[0]:g}-{clip_range[1]:g}.mp4"
+    else:
+        default_name = f"{video.stem}.pt-BR.mp4"
+    out_mp4 = normalize_path(args.output).resolve() if args.output else video.with_name(default_name)
+    conv = {"passthrough": "nao precisa (original compativel com MP4)",
+            "remux": "remux rapido para MP4 (sem re-encode do video)",
+            "transcode": "transcodificar para MP4/H.264 yuv420p (re-encode)",
+            "reject": "ERRO: entrada sem stream de video"}
+    traducao = "Google Translate" if (args.no_gemini or not gemini_api_key()) else f"Gemini ({gemini_model()})"
+    print("== Plano (--dry-run): nada sera processado ==")
+    print("Entrada:", video)
+    print("Formato:", f"{info.format_name}/{info.video_codec} ({info.pix_fmt}), {fmt_time(info.duration)}")
+    print("Conversao:", conv[strategy])
+    print("Recorte:", f"{fmt_time(clip_range[0])} -> {fmt_time(clip_range[1])}" if clip_range else "video inteiro")
+    print("Duracao a processar:", fmt_time(total))
+    print("Saida:", out_mp4)
+    print("Legenda:", "SRT fornecido" if args.srt else "transcricao Whisper")
+    print("Traducao:", traducao)
+    print("Voz:", f"{args.voice_mode} ({args.voice} / {args.female_voice})")
+    print("Fundo: ", f"vol {args.orig_volume if args.orig_volume is not None else (args.bg_volume if args.bg_volume is not None else 0.5)}",
+          f"pausas {args.orig_gap_volume}", "sem Demucs" if args.no_demucs else "com Demucs")
+    if strategy == "reject":
+        return 1
+    if out_mp4.suffix.lower() != ".mp4" or out_mp4 == video:
+        print("Aviso: saida invalida (-o precisa ser .mp4 e diferente da entrada).")
+        return 1
     return 0
 
 
@@ -247,6 +319,7 @@ def _run_pipeline(args) -> int:
     log(f"=== Dublagem: {video.name} ===")
     log(f"Inicio: {time.strftime('%Y-%m-%d %H:%M:%S')} | args: {' '.join(sys.argv[1:])}")
     log(f"Saida de trabalho: {work_dir}")
+    started_mono = time.monotonic()
 
     # 1) Fonte (converte formatos incompatíveis com MP4 e depois recorta o teste)
     compatible = media.prepare_compatible_source(video, work_dir, log=log)
@@ -438,6 +511,17 @@ def _run_pipeline(args) -> int:
     log(f"Duracao final: {out_dur:.2f}s (origem {total:.2f}s, diferenca {drift:+.2f}s)")
     if abs(drift) > 0.5:
         log("Aviso: diferenca de duracao acima de 0.5s; confira o arquivo final.")
+    elapsed = round(time.monotonic() - started_mono, 1)
+    result = {
+        "status": "ok", "input": str(video), "output": str(out_mp4), "srt": str(srt_path),
+        "source": str(source), "duration_s": round(out_dur, 3), "source_duration_s": round(total, 3),
+        "drift_s": round(drift, 3), "lines": len(lines), "placed": vstats["placed"],
+        "cut": vstats["cut"], "voice_mode": args.voice_mode, "elapsed_s": elapsed,
+        "output_bytes": out_mp4.stat().st_size if out_mp4.exists() else 0,
+        "finished_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    save_json(work_dir / "result.json", result)
+    log(f"Tempo total: {elapsed:.0f}s | resumo: {work_dir / 'result.json'}")
     log("=== Concluido ===")
     log(f"Video: {out_mp4}  ({_to_windows_path(str(out_mp4))})")
     log(f"Legenda: {srt_path}  ({_to_windows_path(str(srt_path))})")
@@ -446,6 +530,19 @@ def _run_pipeline(args) -> int:
 
 def _handle_shutdown(signum, frame):
     raise KeyboardInterrupt
+
+
+def _record_failure(status: str, message: str) -> None:
+    if _ACTIVE_LOGFILE is None:
+        return
+    try:
+        from dubkit.utils import save_json
+        save_json(_ACTIVE_LOGFILE.parent / "result.json", {
+            "status": status, "error": message, "args": sys.argv[1:],
+            "finished_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        })
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -465,6 +562,15 @@ def main(argv: list[str] | None = None) -> int:
         from dubkit.tts import list_pt_voices
         list_pt_voices()
         return 0
+    if args.dry_run:
+        from dubkit.utils import PipelineError
+        if not args.video:
+            build_parser().error("informe o video de entrada para --dry-run")
+        try:
+            return _dry_run(args)
+        except PipelineError as exc:
+            print(f"ERRO: {exc}", file=sys.stderr)
+            return 1
     if not args.video:
         build_parser().error("informe o video de entrada (ou use --doctor / --list-voices)")
 
@@ -475,15 +581,18 @@ def main(argv: list[str] | None = None) -> int:
         return _run_pipeline(args)
     except PipelineError as exc:
         log_fn(f"ERRO: {exc}", _ACTIVE_LOGFILE)
+        _record_failure("error", str(exc))
         print(f"ERRO: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         log_fn("Cancelado pelo usuario.", _ACTIVE_LOGFILE)
+        _record_failure("cancelled", "cancelado pelo usuario")
         print("\nCancelado.", file=sys.stderr)
         return 130
     except Exception as exc:  # noqa: BLE001 - registra qualquer falha inesperada no run.log
         detail = traceback.format_exc()
         log_fn(f"ERRO inesperado: {exc}\n{detail}", _ACTIVE_LOGFILE)
+        _record_failure("error", f"{exc}")
         print(f"ERRO inesperado: {exc}", file=sys.stderr)
         if _ACTIVE_LOGFILE:
             print(f"Detalhes em: {_ACTIVE_LOGFILE}", file=sys.stderr)

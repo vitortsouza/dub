@@ -7,6 +7,7 @@ import hashlib
 import math
 import random
 import subprocess
+import time
 import wave
 from pathlib import Path
 from typing import Callable
@@ -45,7 +46,7 @@ async def _synth_all(jobs: list[dict], concurrency: int, log: Callable[[str], No
         raise PipelineError("edge-tts nao instalado.") from exc
 
     sem = asyncio.Semaphore(max(1, concurrency))
-    progress = {"done": 0, "synthesized": 0, "total": len(jobs)}
+    progress = {"done": 0, "synthesized": 0, "total": len(jobs), "started": time.monotonic()}
     errors: list[str] = []
 
     async def one(job: dict) -> None:
@@ -87,8 +88,13 @@ async def _synth_all(jobs: list[dict], concurrency: int, log: Callable[[str], No
             progress["synthesized"] += 1
             progress["done"] += 1
             if progress["done"] % 20 == 0 or progress["done"] == progress["total"]:
+                elapsed = max(0.1, time.monotonic() - progress["started"])
+                rate = progress["done"] / elapsed
+                remaining = progress["total"] - progress["done"]
+                eta = remaining / rate if rate > 0 else 0.0
                 log(f"edge-tts: {progress['done']}/{progress['total']} falas "
-                    f"({progress['synthesized']} novas)")
+                    f"({progress['synthesized']} novas; {elapsed / 60:.1f} min decorridos, "
+                    f"restante ~{eta / 60:.1f} min)")
 
     await asyncio.gather(*(one(job) for job in jobs))
     if errors:

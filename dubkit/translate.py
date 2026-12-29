@@ -319,9 +319,16 @@ def translate_lines(lines: list[dict], *, gemini_key: str = "", model: str = "",
                 ln["translation_source"] = "gemini"
         return [ln for ln in batch if not (ln.get("translated") or "").strip()]
 
+    started = time.monotonic()
+
     def report_done() -> None:
         done = sum(1 for ln in lines if (ln.get("translated") or "").strip())
-        log(f"Traducao: {done}/{len(lines)} falas prontas.")
+        elapsed = max(0.1, time.monotonic() - started)
+        remaining = len(lines) - done
+        eta = (elapsed / max(1, done)) * remaining if done else 0.0
+        pct = 100.0 * done / max(1, len(lines))
+        log(f"Traducao: {done}/{len(lines)} falas prontas ({pct:.0f}%; "
+            f"restante ~{eta / 60:.1f} min).")
 
     failed: list[list[dict]] = []
     for start in range(0, len(pending), BATCH_SIZE):
