@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import atexit
+import hashlib
 import json
 import os
 import re
@@ -172,6 +174,57 @@ def remove_quietly(path: Path | str | None) -> None:
         Path(path).unlink()
     except OSError:
         pass
+
+
+def file_fingerprint(path: str | Path) -> dict:
+    """Identidade barata de um arquivo para validar caches (sem ler o conteudo)."""
+    p = Path(path)
+    stat = p.stat()
+    return {"path": str(p.resolve()), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+
+
+def work_slug(video: str | Path) -> str:
+    """Nome de pasta de trabalho estavel e unico por caminho de video."""
+    p = Path(video)
+    digest = hashlib.sha1(str(p.resolve()).encode("utf-8")).hexdigest()[:8]
+    return f"{slugify(p.stem)}_{digest}"
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def acquire_lock(work_dir: Path) -> Path:
+    """Lock por pasta de trabalho; remove locks de processos que ja morreram."""
+    lock = work_dir / ".lock"
+    for _ in range(2):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            data = load_json(lock) or {}
+            try:
+                pid = int(data.get("pid"))
+            except (TypeError, ValueError):
+                pid = None
+            if pid and pid != os.getpid() and _pid_alive(pid):
+                raise PipelineError(
+                    f"ja existe uma execucao em andamento para este video (PID {pid}); "
+                    f"aguarde terminar ou remova o lock: {lock}")
+            remove_quietly(lock)
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"pid": os.getpid(), "started": time.time()}, fh)
+        atexit.register(remove_quietly, lock)
+        return lock
+    raise PipelineError(f"nao consegui obter lock de execucao: {lock}")
 
 
 def cpu_count() -> int:

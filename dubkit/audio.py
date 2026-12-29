@@ -14,15 +14,19 @@ from typing import Callable
 import numpy as np
 
 from .config import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH
-from .utils import (PipelineError, ffprobe_duration, log as _log, remove_quietly,
-                    run_cmd, run_checked)
+from .utils import (PipelineError, ffprobe_duration, file_fingerprint, load_json,
+                    log as _log, remove_quietly, run_cmd, run_checked, save_json)
 
 
 def make_clip(video: str | Path, start: float, end: float, out: str | Path,
               log: Callable[[str], None] = _log) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    if out.exists() and out.stat().st_size > 1000:
+    meta_path = out.with_suffix(out.suffix + ".meta.json")
+    meta = {"input": file_fingerprint(video), "start": round(float(start), 3),
+            "end": round(float(end), 3), "version": 1}
+    if (out.exists() and out.stat().st_size > 1000
+            and load_json(meta_path) == meta):
         log(f"Recorte de teste: reutilizando {out.name} em cache.")
         return out
     log(f"Recorte de teste: {start:.1f}s -> {end:.1f}s em {out.name}...")
@@ -33,6 +37,7 @@ def make_clip(video: str | Path, start: float, end: float, out: str | Path,
         "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out),
     ], what="recorte do video")
+    save_json(meta_path, meta)
     return out
 
 

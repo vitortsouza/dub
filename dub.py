@@ -203,9 +203,10 @@ def _run_pipeline(args) -> int:
                                gemini_api_key, gemini_model, gemini_models,
                                load_env)
     from dubkit.translate import GeminiClient, condense_lines
-    from dubkit.utils import (PipelineError, ensure_tool, ffprobe_duration,
-                              fmt_time, load_json, log as log_fn, normalize_path,
-                              parse_clip, save_json, slugify)
+    from dubkit.utils import (PipelineError, acquire_lock, ensure_tool,
+                              ffprobe_duration, file_fingerprint, fmt_time,
+                              load_json, log as log_fn, normalize_path,
+                              parse_clip, save_json, work_slug)
 
     load_env()
     for tool in ("ffmpeg", "ffprobe"):
@@ -221,11 +222,12 @@ def _run_pipeline(args) -> int:
             raise PipelineError(f"SRT nao encontrado: {srt_input}")
 
     stem = video.stem
-    slug = slugify(stem)
+    slug = work_slug(video)
     clip_range = parse_clip(args.clip) if args.clip else None
     suffix = f"_clip_{int(clip_range[0])}_{int(clip_range[1])}" if clip_range else ""
     work_dir = ROOT / "work" / (slug + ("_srt" if srt_input else "") + suffix)
     work_dir.mkdir(parents=True, exist_ok=True)
+    acquire_lock(work_dir)
     logfile = work_dir / "run.log"
     global _ACTIVE_LOGFILE
     _ACTIVE_LOGFILE = logfile
@@ -274,13 +276,15 @@ def _run_pipeline(args) -> int:
     lines_path = work_dir / "lines.json"
     lines = None if args.force_transcribe else load_json(lines_path)
     srt_lang = None
+    video_fp = file_fingerprint(video)
     if srt_input:
         srt_meta_path = work_dir / "srt_source.json"
-        stat = srt_input.stat()
-        srt_meta = {"path": str(srt_input), "size": stat.st_size,
-                    "mtime_ns": stat.st_mtime_ns, "clip": args.clip or ""}
+        srt_meta = {"srt": file_fingerprint(srt_input), "video": video_fp,
+                    "clip": args.clip or "", "version": 2}
         old_meta = load_json(srt_meta_path)
         if args.force_transcribe or not lines or old_meta != srt_meta:
+            if lines_path.exists() and old_meta != srt_meta:
+                log("SRT: video ou legenda mudou (ou cache antigo); refazendo alinhamento...")
             if args.force_transcribe and lines_path.exists():
                 log("SRT: --force-transcribe, refazendo alinhamento...")
             lines, srt_lang, _sync_info = srt_mod.prepare_lines(
@@ -293,17 +297,25 @@ def _run_pipeline(args) -> int:
         else:
             srt_lang = srt_mod.detect_language(lines)
             log(f"SRT: {len(lines)} falas carregadas do cache ({lines_path.name}; idioma {srt_lang}).")
-    elif lines:
-        log(f"Transcricao: {len(lines)} falas carregadas do cache ({lines_path.name}).")
     else:
-        if args.force_transcribe and lines_path.exists():
-            log("Transcricao: --force-transcribe, refazendo...")
-        lines = transcribe.transcribe(
-            str(audio_wav), model_name=args.model, language=None if args.language == "auto" else args.language,
-            device=args.device, log=log,
-        )
-        save_json(lines_path, lines)
-        log(f"Transcricao: {len(lines)} falas salvas em {lines_path.name}.")
+        lines_meta_path = work_dir / "lines_meta.json"
+        lines_meta = {"video": video_fp, "model": args.model, "language": args.language,
+                      "device": args.device, "clip": args.clip or "", "version": 2}
+        if lines and load_json(lines_meta_path) != lines_meta:
+            log("Cache: video/modelo/idioma/configuracao mudaram; refazendo transcricao...")
+            lines = None
+        if lines:
+            log(f"Transcricao: {len(lines)} falas carregadas do cache ({lines_path.name}).")
+        else:
+            if args.force_transcribe and lines_path.exists():
+                log("Transcricao: --force-transcribe, refazendo...")
+            lines = transcribe.transcribe(
+                str(audio_wav), model_name=args.model, language=None if args.language == "auto" else args.language,
+                device=args.device, log=log,
+            )
+            save_json(lines_path, lines)
+            save_json(lines_meta_path, lines_meta)
+            log(f"Transcricao: {len(lines)} falas salvas em {lines_path.name}.")
 
     if clip_range and lines and not srt_input:
         # Num recorte, a ultima fala costuma terminar depois do ponto de corte.
