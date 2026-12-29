@@ -15,6 +15,8 @@ import re
 import sys
 from pathlib import Path
 
+_ACTIVE_LOGFILE: Path | None = None
+
 
 def _nvidia_lib_dirs() -> list[str]:
     import site
@@ -72,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
                                DEFAULT_FEMALE_VOICE, DEFAULT_GENDER_THRESHOLD,
                                DEFAULT_MODEL, DEFAULT_ORIG_ATTACK_MS,
                                DEFAULT_ORIG_GAP_VOLUME, DEFAULT_ORIG_RELEASE_MS,
-                               DEFAULT_VOICE)
+                               DEFAULT_VOICE, env_int)
 
     p = argparse.ArgumentParser(
         description="Dublagem local gratuita (Whisper + Gemini/Google + edge-tts + Demucs).",
@@ -97,10 +99,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--gender-threshold", type=float, default=DEFAULT_GENDER_THRESHOLD,
                    help="Limiar de F0 em Hz entre voz masculina e feminina.")
     p.add_argument("--base-rate", type=int,
-                   default=int(os.environ.get("DUB_BASE_RATE", DEFAULT_BASE_RATE)),
+                   default=env_int("DUB_BASE_RATE", DEFAULT_BASE_RATE),
                    help="Rate base do edge-tts em %% (ex.: 5 = +5%%).")
     p.add_argument("--concurrency", type=int,
-                   default=int(os.environ.get("DUB_CONCURRENCY", DEFAULT_CONCURRENCY)),
+                   default=env_int("DUB_CONCURRENCY", DEFAULT_CONCURRENCY),
                    help="Chamadas simultaneas ao edge-tts.")
     p.add_argument("--no-gemini", action="store_true", help="Ignora GEMINI_API_KEY e usa Google Translate.")
     p.add_argument("--allow-untranslated", action="store_true",
@@ -131,6 +133,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _doctor() -> int:
     import importlib
+    import shutil
     import subprocess
 
     from dubkit.config import (gemini_api_key, gemini_model, gemini_models,
@@ -141,16 +144,22 @@ def _doctor() -> int:
     print("== Checagem do ambiente ==")
     print("Python:", sys.version.split()[0], "|", sys.executable)
     for tool in ("ffmpeg", "ffprobe"):
+        if shutil.which(tool) is None:
+            print(f"{tool}: AUSENTE")
+            continue
         proc = run_cmd([tool, "-version"])
         print(f"{tool}:", "OK" if proc.returncode == 0 else "AUSENTE")
-    proc = run_cmd(["ffmpeg", "-hide_banner", "-filters"])
-    filters = proc.stdout or ""
-    print("ffmpeg rubberband:", "OK" if "rubberband" in filters else "AUSENTE")
-    print("ffmpeg legendas (burn-in):", "OK" if "subtitles" in filters else "AUSENTE")
-    proc = run_cmd(["ffmpeg", "-hide_banner", "-encoders"])
-    encoders = proc.stdout or ""
-    print("ffmpeg libx264:", "OK" if "libx264" in encoders else "AUSENTE")
-    print("ffmpeg h264_nvenc:", "OK" if "h264_nvenc" in encoders else "ausente (usa libx264)")
+    if shutil.which("ffmpeg"):
+        proc = run_cmd(["ffmpeg", "-hide_banner", "-filters"])
+        filters = proc.stdout or ""
+        print("ffmpeg rubberband:", "OK" if "rubberband" in filters else "AUSENTE")
+        print("ffmpeg legendas (burn-in):", "OK" if "subtitles" in filters else "AUSENTE")
+        proc = run_cmd(["ffmpeg", "-hide_banner", "-encoders"])
+        encoders = proc.stdout or ""
+        print("ffmpeg libx264:", "OK" if "libx264" in encoders else "AUSENTE")
+        print("ffmpeg h264_nvenc:", "OK" if "h264_nvenc" in encoders else "ausente (usa libx264)")
+    else:
+        print("ffmpeg filtros/encoders: AUSENTE")
     for mod in ("faster_whisper", "edge_tts", "deep_translator", "google.genai",
                 "demucs", "torch", "numpy", "parselmouth"):
         try:
@@ -218,6 +227,8 @@ def _run_pipeline(args) -> int:
     work_dir = ROOT / "work" / (slug + ("_srt" if srt_input else "") + suffix)
     work_dir.mkdir(parents=True, exist_ok=True)
     logfile = work_dir / "run.log"
+    global _ACTIVE_LOGFILE
+    _ACTIVE_LOGFILE = logfile
 
     def log(msg: str) -> None:
         log_fn(msg, logfile)
@@ -239,6 +250,11 @@ def _run_pipeline(args) -> int:
     else:
         default_name = f"{stem}.pt-BR.mp4"
     out_mp4 = normalize_path(args.output).resolve() if args.output else video.with_name(default_name)
+    if out_mp4.suffix.lower() != ".mp4":
+        raise PipelineError(f"a saida deve ser .mp4 (recebido: {out_mp4.name}); "
+                            "use -o nome.mp4 ou omita para o padrao ao lado do video.")
+    if out_mp4 == video.resolve():
+        raise PipelineError("a saida nao pode ser o proprio video de entrada; escolha outro -o.")
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
 
     gemini_key = "" if args.no_gemini else gemini_api_key()
@@ -412,15 +428,26 @@ def main(argv: list[str] | None = None) -> int:
     if not args.video:
         build_parser().error("informe o video de entrada (ou use --doctor / --list-voices)")
 
-    from dubkit.utils import PipelineError
+    import traceback
+
+    from dubkit.utils import PipelineError, log as log_fn
     try:
         return _run_pipeline(args)
     except PipelineError as exc:
+        log_fn(f"ERRO: {exc}", _ACTIVE_LOGFILE)
         print(f"ERRO: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
+        log_fn("Cancelado pelo usuario.", _ACTIVE_LOGFILE)
         print("\nCancelado.", file=sys.stderr)
         return 130
+    except Exception as exc:  # noqa: BLE001 - registra qualquer falha inesperada no run.log
+        detail = traceback.format_exc()
+        log_fn(f"ERRO inesperado: {exc}\n{detail}", _ACTIVE_LOGFILE)
+        print(f"ERRO inesperado: {exc}", file=sys.stderr)
+        if _ACTIVE_LOGFILE:
+            print(f"Detalhes em: {_ACTIVE_LOGFILE}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

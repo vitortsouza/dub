@@ -146,20 +146,32 @@ def parse_clip(spec: str) -> tuple[float, float]:
 
     def parse_side(token: str) -> float:
         token = token.strip()
-        if ":" in token:
-            parts = [p.strip() for p in token.split(":")]
-            if len(parts) == 2:
-                return int(parts[0]) * 60 + float(parts[1])
-            if len(parts) == 3:
-                return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
-            raise PipelineError(f"Tempo invalido: {token!r}")
-        return float(token)
+        try:
+            if ":" in token:
+                parts = [p.strip() for p in token.split(":")]
+                if len(parts) == 2:
+                    return int(parts[0]) * 60 + float(parts[1])
+                if len(parts) == 3:
+                    return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+                raise PipelineError(f"Tempo invalido: {token!r}")
+            return float(token)
+        except ValueError as exc:
+            raise PipelineError(f"Tempo invalido: {token!r} (use ex.: 0-90 ou 0:30-2:00)") from exc
 
     left, right = spec.split("-", 1)
     start, end = parse_side(left), parse_side(right)
     if start < 0 or end <= start:
         raise PipelineError(f"Intervalo de --clip invalido: {spec!r}")
     return start, end
+
+
+def remove_quietly(path: Path | str | None) -> None:
+    if not path:
+        return
+    try:
+        Path(path).unlink()
+    except OSError:
+        pass
 
 
 def cpu_count() -> int:

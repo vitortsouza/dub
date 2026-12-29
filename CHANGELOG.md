@@ -2,6 +2,8 @@
 
 ## [Nao lancado]
 
+- Guard de traducao completa (`translate.py`, `--allow-untranslated`): falas que sobram depois das rodadas do Gemini vao para o Google Translate; se ainda faltar traducao o pipeline para com erro (lista de falas) em vez de sintetizar ingles com voz pt-BR. Testes em `tests/test_translate.py`.
+- Correcoes de robustez: `parse_clip` e `DUB_BASE_RATE`/`DUB_CONCURRENCY` invalidos viram `PipelineError` (sem traceback); `main()` captura qualquer excecao e grava o traceback no `run.log`; saida `-o` precisa ser `.mp4` e nao pode ser o proprio video; temporarios `*.tmp.mp4`/`subs_*.srt` sao removidos em falha; `write_srt` sem buracos de numeracao e sem sobreposicao; `--doctor` tolera ffmpeg ausente. Testes em `tests/test_utils.py`.
 - Conversao automatica de formatos (`dubkit/media.py`): `probe_media` + `prepare_compatible_source` detectam container/codec/pix_fmt e usam passthrough (MP4/MOV compativel), remux rapido (MKV/AVI/TS com video compativel) ou transcode para MP4 H.264 yuv420p (VP9/WMV/MPEG-2/10-bit; tenta `h264_nvenc` e cai para `libx264`), com cache `work/<slug>/source_compatible.mp4` + `source_compat.json` e validacao de duracao/stream. Entradas sem video sao rejeitadas com erro claro. `make_clip` e `--burn-subs` normalizam `yuv420p` e dimensoes pares; `--doctor` mostra libx264/nvenc e filtro de legendas.
 
 ## [0.3.0] - 2026-12-29

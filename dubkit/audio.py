@@ -14,8 +14,8 @@ from typing import Callable
 import numpy as np
 
 from .config import CHANNELS, SAMPLE_RATE, SAMPLE_WIDTH
-from .utils import (PipelineError, ffprobe_duration, log as _log, run_cmd,
-                    run_checked)
+from .utils import (PipelineError, ffprobe_duration, log as _log, remove_quietly,
+                    run_cmd, run_checked)
 
 
 def make_clip(video: str | Path, start: float, end: float, out: str | Path,
@@ -240,17 +240,20 @@ def _srt_time(seconds: float) -> str:
 def write_srt(lines: list[dict], out_srt: str | Path) -> Path:
     out = Path(out_srt)
     chunks = []
-    for pos, ln in enumerate(lines, start=1):
+    number = 0
+    for pos, ln in enumerate(lines):
         text = (ln.get("text_fit") or ln.get("translated") or "").strip()
         if not text:
             continue
         start = float(ln["start"])
         end = max(float(ln["end"]), start + 0.6)
-        if pos < len(lines):
-            end = min(end, float(lines[pos]["start"]) - 0.02)
-        end = max(end, start + 0.2)
+        if pos + 1 < len(lines):
+            next_start = float(lines[pos + 1]["start"])
+            end = min(end, max(start + 0.05, next_start - 0.02))
+        end = max(end, start + 0.05)
+        number += 1
         wrapped = "\n".join(textwrap.wrap(text, width=44) or [text])
-        chunks.append(f"{pos}\n{_srt_time(start)} --> {_srt_time(end)}\n{wrapped}\n")
+        chunks.append(f"{number}\n{_srt_time(start)} --> {_srt_time(end)}\n{wrapped}\n")
     out.write_text("\n".join(chunks), encoding="utf-8")
     return out
 
@@ -279,11 +282,9 @@ def mux_output(video: str | Path, audio_wav: str | Path, out_mp4: str | Path,
             "-movflags", "+faststart", str(tmp_out.resolve()),
         ]
         proc = run_cmd(cmd, cwd=work)
-        try:
-            safe_srt.unlink()
-        except OSError:
-            pass
+        remove_quietly(safe_srt)
         if proc.returncode != 0:
+            remove_quietly(tmp_out)
             raise PipelineError(f"mux com legendas queimadas falhou: {(proc.stderr or '')[-800:]}")
     elif embed_subs and srt_path:
         cmd = base + [
@@ -293,13 +294,21 @@ def mux_output(video: str | Path, audio_wav: str | Path, out_mp4: str | Path,
             "-c:s", "mov_text", "-metadata:s:s:0", "language=por",
             "-movflags", "+faststart", str(tmp_out),
         ]
-        run_checked(cmd, what="mux com legenda embutida")
+        try:
+            run_checked(cmd, what="mux com legenda embutida")
+        except PipelineError:
+            remove_quietly(tmp_out)
+            raise
     else:
         cmd = base + [
             "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE),
             "-movflags", "+faststart", str(tmp_out),
         ]
-        run_checked(cmd, what="mux final")
+        try:
+            run_checked(cmd, what="mux final")
+        except PipelineError:
+            remove_quietly(tmp_out)
+            raise
     tmp_out.replace(out)
     return out
