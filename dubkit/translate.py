@@ -284,6 +284,7 @@ def _google_translate_lines(lines: list[dict], source: str, target: str,
 def translate_lines(lines: list[dict], *, gemini_key: str = "", model: str = "",
                     gemini_enabled: bool = True, source: str = "en",
                     progress_cb: Callable[[], None] | None = None,
+                    allow_untranslated: bool = False,
                     log: Callable[[str], None] = print) -> None:
     """Preenche lines[i]['translated'] (in-place), mantendo traducao ja existente."""
     pending = [ln for ln in lines if not (ln.get("translated") or "").strip()]
@@ -367,14 +368,27 @@ def translate_lines(lines: list[dict], *, gemini_key: str = "", model: str = "",
 
     if failed:
         total_missing = sum(len(b) for b in failed)
-        if gemini is None or not gemini.available:
-            for batch in failed:
-                _google_translate_lines(batch, source, "pt", log)
-                if progress_cb:
-                    progress_cb()
-            report_done()
+        if gemini is not None and gemini.available:
+            log(f"Gemini: {total_missing} falas sem traducao apos as repeticoes; "
+                "tentando Google Translate nelas...")
+        for batch in failed:
+            _google_translate_lines(batch, source, "pt", log)
+            if progress_cb:
+                progress_cb()
+        report_done()
+
+    missing = [ln for ln in lines if not (ln.get("translated") or "").strip()]
+    if missing:
+        ids = ", ".join(str(ln.get("index")) for ln in missing[:10])
+        more = "..." if len(missing) > 10 else ""
+        if allow_untranslated:
+            log(f"Aviso: {len(missing)} falas sem traducao (falas {ids}{more}); "
+                "--allow-untranslated ativo, o texto original sera sintetizado.")
         else:
-            log(f"Aviso: {total_missing} falas sem traducao; rode o comando de novo para tentar so elas.")
+            raise PipelineError(
+                f"{len(missing)} falas sem traducao (falas {ids}{more}). "
+                "Verifique a chave Gemini/rede e rode de novo (o cache preserva o que ja foi "
+                "traduzido) ou use --allow-untranslated.")
 
 
 def condense_lines(lines: list[dict], gemini: GeminiClient,

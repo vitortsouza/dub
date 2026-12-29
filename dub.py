@@ -103,6 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
                    default=int(os.environ.get("DUB_CONCURRENCY", DEFAULT_CONCURRENCY)),
                    help="Chamadas simultaneas ao edge-tts.")
     p.add_argument("--no-gemini", action="store_true", help="Ignora GEMINI_API_KEY e usa Google Translate.")
+    p.add_argument("--allow-untranslated", action="store_true",
+                   help="Permite sintetizar o texto original nas falas que ficarem sem traducao.")
     p.add_argument("--no-demucs", action="store_true",
                    help="Nao separa voz/trilha; usa o audio original baixo como fundo.")
     p.add_argument("--demucs-device", choices=("auto", "cuda", "cpu"), default="auto")
@@ -311,6 +313,7 @@ def _run_pipeline(args) -> int:
             lines, gemini_key=gemini_key, model=g_model, gemini_enabled=use_gemini,
             source="en" if (args.language == "auto" or srt_input) else args.language,
             progress_cb=lambda: save_json(lines_path, lines), log=log,
+            allow_untranslated=args.allow_untranslated,
         )
     save_json(lines_path, lines)
 
