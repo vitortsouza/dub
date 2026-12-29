@@ -2,6 +2,7 @@
 
 ## [Nao lancado]
 
+- Correcao em fontes com audio surround (5.1/7.1 de MKV/TS): remux/transcode e recorte forcam audio estereo (`-ac 2`) para o encoder AAC nao falhar.
 - Qualidade e manutencao: esquema `Line` (`dubkit/types.py`) tipado nos modulos; decodificacao ffmpeg unificada em `utils.decode_pcm` (usada por `gender` e `tts`); mixagem ancora a duracao final na do video (`apad`+`atrim`); no modo `--voice-mode gender` a deteccao de pitch roda antes da traducao e o Gemini recebe dica `[female]`/`[male]` para concordancia de genero.
 - Lote e manutencao do cache: `--batch arquivo.txt` processa varios videos em sequencia (retomando pelo cache e seguindo apos falha, com resumo final); `--clean VIDEO` remove as pastas de trabalho daquele video; `--prune DIAS` remove caches sem uso ha mais de N dias (respeitando locks ativos).
 - Observabilidade e planejamento: `--dry-run` mostra formato, estrategia de conversao, duracao, saida e configuracao sem processar; traducao e TTS mostram porcentagem/ETA e tempo decorrido; `result.json` e gravado na pasta de trabalho (status, tempos, falas, cortes, argumentos; tambem em falha/cancelamento); `--doctor` retorna codigo != 0 e lista problemas quando falta algo critico.

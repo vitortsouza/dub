@@ -37,7 +37,8 @@ def make_clip(video: str | Path, start: float, end: float, out: str | Path,
         "-i", str(video), "-map", "0:v:0", "-map", "0:a:0?",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out),
+        "-c:a", "aac", "-b:a", "160k", "-ac", str(CHANNELS),
+        "-movflags", "+faststart", str(out),
     ], what="recorte do video", timeout=1800)
     save_json(meta_path, meta)
     return out

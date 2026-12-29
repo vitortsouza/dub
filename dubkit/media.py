@@ -192,7 +192,8 @@ def prepare_compatible_source(video: str | Path, work_dir: Path,
         map_args += ["-map", f"0:{info.audio_index}"]
     common = ["ffmpeg", "-y", "-v", "error", "-nostats", "-i", str(video), *map_args,
               "-sn", "-dn", "-map_metadata", "0"]
-    audio_args = ["-c:a", "aac", "-b:a", "192k"] if info.has_audio else ["-an"]
+    # -ac 2 evita falha do encoder AAC com layouts 5.1/7.1 vindos de MKV/TS.
+    audio_args = ["-c:a", "aac", "-b:a", "192k", "-ac", "2"] if info.has_audio else ["-an"]
 
     if strategy == "remux":
         log(f"Formato: {label} -> remuxando para MP4 sem re-encode do video (rapido)...")
