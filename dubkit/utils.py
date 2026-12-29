@@ -47,6 +47,9 @@ def clean_env() -> dict[str, str]:
             env["LD_LIBRARY_PATH"] = ":".join(parts)
         else:
             env.pop("LD_LIBRARY_PATH", None)
+    # Subprocessos de terceiros (ffmpeg/demucs) nao precisam de segredos.
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL", "GEMINI_MODELS"):
+        env.pop(name, None)
     return env
 
 

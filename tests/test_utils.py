@@ -7,7 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from dubkit.audio import write_srt
-from dubkit.utils import PipelineError, parse_clip, slugify, to_wsl_path
+import os
+from unittest import mock
+
+from dubkit.utils import PipelineError, clean_env, parse_clip, slugify, to_wsl_path
 
 
 class ParseClipTest(unittest.TestCase):
@@ -29,6 +32,18 @@ class PathTest(unittest.TestCase):
     def test_slugify(self):
         self.assertEqual(slugify("It's Always Sunny (S17E03)"), "It_s_Always_Sunny_S17E03")
         self.assertEqual(slugify("???"), "video")
+
+
+class CleanEnvTest(unittest.TestCase):
+    def test_strips_secrets_and_cuda_libs(self):
+        fake = {"PATH": "/bin", "GEMINI_API_KEY": "secret", "GOOGLE_API_KEY": "secret",
+                "DUB_NVIDIA_LIBS": "/x/lib", "LD_LIBRARY_PATH": "/x/lib:/usr/lib"}
+        with mock.patch.dict(os.environ, fake, clear=True):
+            env = clean_env()
+        self.assertNotIn("GEMINI_API_KEY", env)
+        self.assertNotIn("GOOGLE_API_KEY", env)
+        self.assertNotIn("DUB_NVIDIA_LIBS", env)
+        self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/lib")
 
 
 class WriteSrtTest(unittest.TestCase):

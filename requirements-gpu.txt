@@ -1,0 +1,4 @@
+# Dependencias extras para GPU NVIDIA (CUDA 12) no Whisper (CTranslate2) e Demucs.
+-r requirements.txt
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9
