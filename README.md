@@ -58,27 +58,27 @@ varios modelos, defina `GEMINI_MODELS=modelo1,modelo2,...` no `.env`: o
 .venv/bin/python dub.py --doctor
 
 # ver o plano (formato detectado, conversao, duracao, saida) sem processar
-.venv/bin/python dub.py "C:\\Users\\vitor\\Downloads\\EP.mkv" --clip 0-90 --dry-run
+.venv/bin/python dub.py "C:\\Users\\user\\Downloads\\EP.mkv" --clip 0-90 --dry-run
 
 # teste rapido em 90 s (valide voz, traducao e sincronia antes do episodio)
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" --clip 0-90
+.venv/bin/python dub.py "C:\Users\user\Downloads\IASiP.S17E03.mp4" --clip 0-90
 
 # teste com voz masculina/feminina por pitch (Antonio/Francisca)
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" --clip 0-60 --voice-mode gender
+.venv/bin/python dub.py "C:\Users\user\Downloads\IASiP.S17E03.mp4" --clip 0-60 --voice-mode gender
 
 # usar um SRT existente (em ingles ou pt-BR); o tempo e ajustado sozinho
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" --clip 0-60 \
-  --srt "C:\Users\vitor\Downloads\It's.Always.Sunny.in.Philadelphia.S17E03.en.srt" \
-  --voice-mode gender -o "C:\Users\vitor\Downloads\IASiP.S17E03.pt-BR.srt-sample-0-60.mp4"
+.venv/bin/python dub.py "C:\Users\user\Downloads\IASiP.S17E03.mp4" --clip 0-60 \
+  --srt "C:\Users\user\Downloads\It's.Always.Sunny.in.Philadelphia.S17E03.en.srt" \
+  --voice-mode gender -o "C:\Users\user\Downloads\IASiP.S17E03.pt-BR.srt-sample-0-60.mp4"
 
 # episodio completo
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4"
-# saida padrao: C:\Users\vitor\Downloads\IASiP.S17E03.pt-BR.mp4 + .srt
-# saida do teste: C:\Users\vitor\Downloads\IASiP.S17E03.pt-BR.sample-0-90.mp4 + .srt
+.venv/bin/python dub.py "C:\Users\user\Downloads\IASiP.S17E03.mp4"
+# saida padrao: C:\Users\user\Downloads\IASiP.S17E03.pt-BR.mp4 + .srt
+# saida do teste: C:\Users\user\Downloads\IASiP.S17E03.pt-BR.sample-0-90.mp4 + .srt
 
 # MKV/WebM/AVI/TS com SRT externo: formato e convertido/remuxado sozinho
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\EP05.mkv" --clip 0-60 \
-  --srt "C:\Users\vitor\Downloads\EP05.en.srt" --voice-mode gender \
+.venv/bin/python dub.py "C:\Users\user\Downloads\EP05.mkv" --clip 0-60 \
+  --srt "C:\Users\user\Downloads\EP05.en.srt" --voice-mode gender \
   --gender-threshold 230 --orig-volume 0.80
 
 # forcar idioma do SRT (auto|pt|en) quando a heuristica errar
@@ -88,17 +88,17 @@ varios modelos, defina `GEMINI_MODELS=modelo1,modelo2,...` no `.env`: o
 .venv/bin/python dub.py --batch lista.txt --voice-mode gender --orig-volume 0.80
 
 # manutencao do cache
-.venv/bin/python dub.py --clean "C:\Users\vitor\Downloads\EP.mp4"
+.venv/bin/python dub.py --clean "C:\Users\user\Downloads\EP.mp4"
 .venv/bin/python dub.py --prune 14   # apaga work/ sem uso ha mais de 14 dias
 
 # mesmo teste com fundo em 50% durante a dublagem e 100% nas pausas (default; ajuste livre)
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" --clip 0-60 --orig-volume 1.0 --orig-gap-volume 1.0
+.venv/bin/python dub.py "C:\Users\user\Downloads\IASiP.S17E03.mp4" --clip 0-60 --orig-volume 1.0 --orig-gap-volume 1.0
 
 # saida explicita
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" -o "C:\Users\vitor\Downloads\IASiP.S17E03.pt-BR.mp4"
+.venv/bin/python dub.py "C:\Users\user\Downloads\IASiP.S17E03.mp4" -o "C:\Users\user\Downloads\IASiP.S17E03.pt-BR.mp4"
 
 # depois de adicionar a chave Gemini (refaz a traducao; o TTS das falas alteradas e refeito sozinho)
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\IASiP.S17E03.mp4" --clip 0-90 --force-translate
+.venv/bin/python dub.py "C:\Users\user\Downloads\IASiP.S17E03.mp4" --clip 0-90 --force-translate
 ```
 
 Aceita caminhos do Windows (`C:\...`) ou do WSL (`/mnt/c/...`).

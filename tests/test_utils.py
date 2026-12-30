@@ -27,7 +27,7 @@ class ParseClipTest(unittest.TestCase):
 
 class PathTest(unittest.TestCase):
     def test_windows_to_wsl(self):
-        self.assertEqual(to_wsl_path("C:\\Users\\vitor\\a.mp4"), "/mnt/c/Users/vitor/a.mp4")
+        self.assertEqual(to_wsl_path("C:\\Users\\user\\a.mp4"), "/mnt/c/Users/user/a.mp4")
 
     def test_slugify(self):
         self.assertEqual(slugify("It's Always Sunny (S17E03)"), "It_s_Always_Sunny_S17E03")

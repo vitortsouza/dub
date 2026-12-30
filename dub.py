@@ -2,8 +2,8 @@
 """Pipeline local de dublagem EN -> pt-BR.
 
 Uso rapido:
-    .venv/bin/python dub.py "C:\\Users\\vitor\\Downloads\\IASiP.S17E03.mp4"
-    .venv/bin/python dub.py "C:\\Users\\vitor\\Downloads\\IASiP.S17E03.mp4" --clip 0-90
+    .venv/bin/python dub.py "C:\\Users\\user\\Downloads\\IASiP.S17E03.mp4"
+    .venv/bin/python dub.py "C:\\Users\\user\\Downloads\\IASiP.S17E03.mp4" --clip 0-90
     .venv/bin/python dub.py --doctor
 """
 
@@ -127,6 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--force-transcribe", action="store_true", help="Refaz a transcricao.")
     p.add_argument("--force-translate", action="store_true", help="Refaz a traducao.")
     p.add_argument("--force-tts", action="store_true", help="Refaz a sintese de voz.")
+    p.add_argument("--translate-only", action="store_true",
+                   help="Traduz e gera apenas a legenda .srt (sem TTS, mixagem ou video).")
     p.add_argument("--burn-subs", action="store_true", help="Queima as legendas no video (re-encode).")
     p.add_argument("--embed-subs", action="store_true", help="Embute a legenda como faixa no MP4.")
     p.add_argument("--dry-run", action="store_true",
@@ -469,6 +471,23 @@ def _run_pipeline(args) -> int:
             allow_untranslated=args.allow_untranslated,
         )
     save_json(lines_path, lines)
+
+    if getattr(args, "translate_only", False):
+        srt_path = out_mp4.with_suffix(".srt")
+        audio.write_srt(lines, srt_path)
+        log(f"Traducao concluida: {len(lines)} falas; legenda salva em {srt_path}.")
+        elapsed = round(time.monotonic() - started_mono, 1)
+        result = {
+            "status": "ok", "input": str(video), "output": str(srt_path), "srt": str(srt_path),
+            "source": str(source), "duration_s": round(total, 3), "source_duration_s": round(total, 3),
+            "drift_s": 0.0, "lines": len(lines), "placed": 0,
+            "cut": 0, "voice_mode": args.voice_mode, "elapsed_s": elapsed,
+            "finished_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        save_json(work_dir / "result.json", result)
+        log("=== Concluido ===")
+        log(f"Legenda: {srt_path}  ({_to_windows_path(str(srt_path))})")
+        return 0
 
     # 5) TTS com ajuste de duracao
     condense_cb = None

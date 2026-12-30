@@ -4,7 +4,7 @@
 
 ### Validacao 0.4.0 (testes de 60 s em 6 episodios, SRT externo)
 
-- Videos em `C:\Users\vitor\Downloads\IASiP`: S17E03 e S17E04 (MP4) e
+- Videos em `C:\Users\user\Downloads\IASiP`: S17E03 e S17E04 (MP4) e
   S17E05-S17E08 (MKV 1080p, 5.1, remuxados automaticamente para MP4) com
   `--clip 0-60 --srt ... --voice-mode gender --gender-threshold 220
   --orig-volume 0.80`.
@@ -138,6 +138,6 @@
   201-250 repetido apos 503), TTS base ~20 min, 160 falas encurtadas pelo
   Gemini, 74 com rate maior, 265 rubberband (media 1.20x), 2 cortadas com fade
   no total; Demucs CUDA em 2m45s; total ~35 min.
-- Saida: `C:\Users\vitor\Downloads\IASiP.S17E03.pt-BR.mp4` (112 MB, video
+- Saida: `C:\Users\user\Downloads\IASiP.S17E03.pt-BR.mp4` (112 MB, video
   h264 copiado, audio AAC 48k estereo 192k, duracao 1298,005s identica) e
   `.srt` com 571 falas; loudness medio -19,8 dB, pico -1,1 dB.

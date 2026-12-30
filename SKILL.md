@@ -7,7 +7,7 @@ description: Dubla videos EN->pt-BR localmente no projeto C:\Scripts\dub (WSL) u
 
 Pipeline local e gratuito. No WSL o projeto fica em `/mnt/c/Scripts/dub`.
 Sempre rode a partir dessa pasta usando `.venv/bin/python` (symlink para
-`/home/vitor/.venvs/dub`). Saida padrao: ao lado do video de entrada.
+`/home/user/.venvs/dub`). Saida padrao: ao lado do video de entrada.
 O projeto e um repositorio git (commits frequentes; nao faca push sem pedir).
 
 ## Preparacao
@@ -44,20 +44,20 @@ cd /mnt/c/Scripts/dub
 
 ```bash
 # teste padrao (uma voz)
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\VIDEO.mp4" --clip 0-60
+.venv/bin/python dub.py "C:\Users\user\Downloads\VIDEO.mp4" --clip 0-60
 
 # teste com voz masculina/feminina por pitch e fundo em 80% durante a fala
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\VIDEO.mp4" --clip 0-60 \
-  --srt "C:\Users\vitor\Downloads\LEGENDA.srt" \
+.venv/bin/python dub.py "C:\Users\user\Downloads\VIDEO.mp4" --clip 0-60 \
+  --srt "C:\Users\user\Downloads\LEGENDA.srt" \
   --voice-mode gender --gender-threshold 230 --orig-volume 0.80
 
 # teste com ajuste de fundo (default: 50% durante fala, 100% nas pausas)
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\VIDEO.mp4" --clip 0-60 \
+.venv/bin/python dub.py "C:\Users\user\Downloads\VIDEO.mp4" --clip 0-60 \
   --orig-volume 1.00 --orig-gap-volume 1.0
 
 # MKV/WebM/AVI/TS: a conversao (remux ou transcode para MP4/H.264) e automatica
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\EPISODIO.mkv" --clip 0-60 \
-  --srt "C:\Users\vitor\Downloads\EPISODIO.en.srt" --voice-mode gender \
+.venv/bin/python dub.py "C:\Users\user\Downloads\EPISODIO.mkv" --clip 0-60 \
+  --srt "C:\Users\user\Downloads\EPISODIO.en.srt" --voice-mode gender \
   --gender-threshold 230 --orig-volume 0.80
 ```
 
@@ -65,7 +65,7 @@ cd /mnt/c/Scripts/dub
    redirecionando para um log em `/tmp` e acompanhando):
 
 ```bash
-.venv/bin/python dub.py "C:\Users\vitor\Downloads\VIDEO.mp4" \
+.venv/bin/python dub.py "C:\Users\user\Downloads\VIDEO.mp4" \
   > /tmp/dub_VIDEO.log 2>&1
 ```
 
