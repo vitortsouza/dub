@@ -12,3 +12,25 @@ __pycache__/
 *.mp3
 *.srt
 *.tar.gz
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+
+# Python / build
+*.pyo
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Freebuff Desktop (metadados locais)
+.freebuff/
+
+# Caches de trabalho (caso o symlink work/ seja real)
+.cache/
+dub-work/

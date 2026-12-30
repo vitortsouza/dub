@@ -5,7 +5,7 @@ description: Dubla videos EN->pt-BR localmente no projeto C:\Scripts\dub (WSL) u
 
 # Dublar videos (projeto C:\Scripts\dub)
 
-Pipeline local e gratuito. No WSL o projeto fica em `/mnt/c/Scripts/dub`.
+Pipeline local e gratuito. No WSL o projeto fica em `/caminho/para/dub`.
 Sempre rode a partir dessa pasta usando `.venv/bin/python` (symlink para
 `/home/user/.venvs/dub`). Saida padrao: ao lado do video de entrada.
 O projeto e um repositorio git (commits frequentes; nao faca push sem pedir).
@@ -13,7 +13,7 @@ O projeto e um repositorio git (commits frequentes; nao faca push sem pedir).
 ## Preparacao
 
 ```bash
-cd /mnt/c/Scripts/dub
+cd /caminho/para/dub
 .venv/bin/python dub.py --doctor
 ```
 

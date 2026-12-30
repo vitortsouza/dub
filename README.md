@@ -27,7 +27,7 @@ Agentes de IA devem seguir o `SKILL.md` deste projeto.
 ## Instalacao
 
 ```bash
-cd /mnt/c/Scripts/dub
+cd /caminho/para/dub
 bash setup.sh
 # edite .env e cole sua GEMINI_API_KEY (gratuita em https://aistudio.google.com/apikey)
 .venv/bin/python dub.py --doctor
